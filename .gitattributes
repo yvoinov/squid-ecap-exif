@@ -1,2 +1,9 @@
 * text=auto
 * text eol=lf
+* linguist-vendored
+*.cpp linguist-vendored=false
+*.hpp linguist-vendored=false
+*.cmake.in linguist-vendored=false
+configure.ac linguist-vendored=false
+autoconf.h.* linguist-vendored=false
+Makefile.* linguist-vendored=true
