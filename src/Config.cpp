@@ -1,7 +1,6 @@
 #include "Config.hpp"
 
-#include <iostream> //FIXME
-#include <sstream>
+#include <iostream>
 #include <vector>
 
 #include <libecap/common/area.h>
@@ -10,106 +9,115 @@
 
 using namespace ExifAdapter;
 
-static Config* config = NULL;
+static Config* config = nullptr;
 
 static const char* TMP_FILENAME_FORMAT = "/tmp/exif-ecap-XXXXXX";
 static uint64_t MEMORY_FILESIZE_LIMIT = 512 * 1024;
 
 //------------------------------------------------------------------------------
-namespace
-{
-    std::vector<std::string> &split(
-        const std::string &s,
-        char delim,
-        std::vector<std::string> &elems)
-    {
-        std::stringstream ss(s);
-        std::string item;
-        while(std::getline(ss, item, delim))
-            elems.emplace_back(item);
-        return elems;
-    }
+namespace {
+	std::vector<std::string> split(const std::string& value, char delim)
+	{
+		std::vector<std::string> result;
+		std::string::size_type begin = 0;
+
+		while (begin < value.size()) {
+			const std::string::size_type end = value.find(delim, begin);
+
+			if (end == std::string::npos) {
+				result.emplace_back(value.substr(begin));
+				break;
+			}
+
+			result.emplace_back(value.substr(begin, end - begin));
+			begin = end + 1;
+		}
+
+		return result;
+	}
 }
 
 //------------------------------------------------------------------------------
 Config* Config::GetConfig()
 {
-    if (!config)
-        config = new Config();
+	if (!config) config = new Config();
 
-    return config;
+	return config;
 }
 
 //------------------------------------------------------------------------------
-Config::Config()
-    : tmp_filename_format(TMP_FILENAME_FORMAT)
-    , memory_filesize_limit(MEMORY_FILESIZE_LIMIT)
-{
-}
+Config::Config() : tmp_filename_format(TMP_FILENAME_FORMAT),
+	memory_filesize_limit(MEMORY_FILESIZE_LIMIT) {}
 
 //------------------------------------------------------------------------------
 void Config::visit(
-    const libecap::Name& name,
-    const libecap::Area& area_value)
+	const libecap::Name& name,
+	const libecap::Area& area_value)
 {
-    const std::string value = area_value.toString();
+	const std::string value = area_value.toString();
 
-    if (name == "tmp_filename_format")
-        SetTemporaryFilenameFormat(value);
-    else if (name == "memory_filesize_limit")
-        SetMemoryFilesizeLimit(value);
-    else if (name == "exclude_types") {
-        std::vector<std::string> types;
-        excluded_types = split(value, ';', types);
-    }
-    else if (name.assignedHostId()) {}
-    else
-    {
-        throw libecap::TextException(
-            "EXIF-eCAP: unsupported adapter configuration parameter: " +
-            name.image());
-    }
+	if (name == "tmp_filename_format")
+		SetTemporaryFilenameFormat(value);
+	else if (name == "memory_filesize_limit")
+		SetMemoryFilesizeLimit(value);
+	else if (name == "exclude_types") {
+		std::vector<std::string> types;
+		excluded_types = split(value, ';');
+	} else if (name.assignedHostId()) {}
+	else {
+		throw libecap::TextException(
+			"EXIF-eCAP: unsupported adapter configuration parameter: " +
+			name.image());
+	}
 }
 
 //------------------------------------------------------------------------------
 std::string Config::GetTemporaryFilenameFormat()
 {
-    return tmp_filename_format;
+	return tmp_filename_format;
 }
 
 //------------------------------------------------------------------------------
-uint64_t Config::GetMemoryFilesizeLimit()
+std::uint64_t Config::GetMemoryFilesizeLimit()
 {
-    return memory_filesize_limit;
+	return memory_filesize_limit;
 }
 
 //------------------------------------------------------------------------------
 const std::vector<std::string>& Config::GetExcludedTypes() const
 {
-    return excluded_types;
+	return excluded_types;
 }
 
 //------------------------------------------------------------------------------
 void Config::SetTemporaryFilenameFormat(const std::string& value)
 {
-    if (value.empty() || value == "default")
-        tmp_filename_format = TMP_FILENAME_FORMAT;
-    else if (value.rfind("XXXXXX") != value.size() - 6)
-        tmp_filename_format = value + "XXXXXX";
-    else
-        tmp_filename_format = value;
+	if (value.empty() || value == "default")
+		tmp_filename_format = TMP_FILENAME_FORMAT;
+	else if (value.rfind("XXXXXX") != value.size() - 6)
+		tmp_filename_format = value + "XXXXXX";
+	else tmp_filename_format = value;
 }
 
 //------------------------------------------------------------------------------
 void Config::SetMemoryFilesizeLimit(const std::string& value)
 {
-    std::istringstream input(value);
-    uint64_t limit;
-    if (input >> limit)
-    {
-        memory_filesize_limit = limit;
-        return;
-    }
+	if (value.empty())
+		throw libecap::TextException("EXIF-eCAP: invalid memory_filesize_limit value");
 
-    throw libecap::TextException("EXIF-eCAP: invalid memory_filesize_limit value");
+	std::uint64_t limit = 0;
+
+	for (const char c : value) {
+		if (c < '0' || c > '9')
+			throw libecap::TextException("EXIF-eCAP: invalid memory_filesize_limit value");
+
+		const std::uint64_t digit = static_cast<std::uint64_t>(c - '0');
+
+		if (limit > (UINT64_MAX - digit) / 10)
+			throw libecap::TextException("EXIF-eCAP: invalid memory_filesize_limit value");
+
+		limit = limit * 10 + digit;
+	}
+
+	memory_filesize_limit = limit;
 }

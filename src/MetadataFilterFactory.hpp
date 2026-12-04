@@ -7,18 +7,15 @@
 
 #include "MetadataFilter.hpp"
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class MetadataFilterFactory
-{
+class MetadataFilterFactory {
 public:
-    static libecap::shared_ptr<MetadataFilter> CreateFilter(
-        const std::string& mime_type);
-    static bool IsMimeTypeSupported(const std::string& mime_type);
+	static libecap::shared_ptr<MetadataFilter> CreateFilter(const std::string& mime_type);
+	static bool IsMimeTypeSupported(const std::string& mime_type);
 
-    typedef std::list<libecap::shared_ptr<MetadataFilter> > MetadataFilterList;
-    static const MetadataFilterList& GetFilters();
+	using MetadataFilterList = std::list<libecap::shared_ptr<MetadataFilter>>;
+	static const MetadataFilterList& GetFilters();
 };
 
 }

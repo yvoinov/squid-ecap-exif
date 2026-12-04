@@ -1,11 +1,10 @@
 #include "ContentFileIO.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <errno.h>
 #include <fcntl.h>
-#include <stdexcept>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -20,183 +19,214 @@ using namespace ExifAdapter;
 //------------------------------------------------------------------------------
 libecap::shared_ptr<ContentFileIO> ContentFileIO::FromTemporaryFile()
 {
-    Config* config = Config::GetConfig();
-    std::string tmp_filename_format = config->GetTemporaryFilenameFormat();
-    unsigned filename_length = tmp_filename_format.size();
-    char* temporary_filename =
-        static_cast<char*>(std::malloc(filename_length + 1));
-    memset(temporary_filename, 0, filename_length + 1);
-    strncpy(temporary_filename, tmp_filename_format.c_str(), filename_length);
+	const std::string tmp_filename_format =
+		Config::GetConfig()->GetTemporaryFilenameFormat();
 
-    int result = mkstemp(temporary_filename);
-    if (result == -1)
-    {
-        std::string msg =
-            std::string("failed to create temporary file with format ") +
-            temporary_filename + ": " + strerror(errno);
-        std::free(temporary_filename);
-        Log(libecap::flXaction | libecap::ilNormal) << msg;
-        throw libecap::TextException(msg);
-    }
+	if (tmp_filename_format.empty())
+		throw libecap::TextException("EXIF-eCAP: empty temporary filename format");
 
-    std::string filename = temporary_filename;
-    std::free(temporary_filename);
-    return libecap::shared_ptr<ContentFileIO>(
-        new ContentFileIO(result, filename));
+	std::string filename = tmp_filename_format;
+
+	const int fd = ::mkstemp(&filename[0]);
+	if (fd == -1) {
+		const int error = errno;
+		const std::string msg =
+			"failed to create temporary file with format " +
+			tmp_filename_format + ": " + std::strerror(error);
+
+		Log(libecap::flXaction | libecap::ilNormal) << msg;
+		throw libecap::TextException(msg);
+	}
+
+	try {
+		return libecap::shared_ptr<ContentFileIO>(
+			new ContentFileIO(fd, filename));
+	} catch (...) {
+		::close(fd);
+		std::remove(filename.c_str());
+		throw;
+	}
 }
 
 //------------------------------------------------------------------------------
-ContentFileIO::ContentFileIO(
-    int fd,
-    const std::string& filename)
-    : fd(fd)
-    , filename(filename)
-{
-}
+ContentFileIO::ContentFileIO(int fd, const std::string& filename)
+	: fd(fd), offset(0), filename(filename) {}
 
 //------------------------------------------------------------------------------
 ContentFileIO::~ContentFileIO()
 {
-    CloseFile();
-    RemoveFile();
+	CloseFile();
+	RemoveFile();
 }
 
 //------------------------------------------------------------------------------
-size_t ContentFileIO::Write(const libecap::Area& data)
+libecap::size_type ContentFileIO::Write(const libecap::Area& data)
 {
-    if (!fd)
-        OpenFile();
+	if (fd == -1)
+		OpenFile();
 
-    const size_t written = write(fd, data.start, data.size);
-    if (written != data.size)
-    {
-        std::string msg =
-            std::string("Failed to write to file: ") + strerror(errno);
-        Log(libecap::flXaction | libecap::ilNormal) << msg;
-        throw libecap::TextException(msg);
-    }
+	libecap::size_type total_written = 0;
 
-    return written;
+	while (total_written < data.size) {
+		const ssize_t written = ::write(
+			fd,
+			data.start + total_written,
+			data.size - total_written);
+
+		if (written == -1) {
+			if (errno == EINTR)
+				continue;
+
+			const int error = errno;
+			const std::string msg =
+				"Failed to write to file " + filename +
+				": " + std::strerror(error);
+
+			Log(libecap::flXaction | libecap::ilNormal) << msg;
+			throw libecap::TextException(msg);
+		}
+
+		if (written == 0) {
+			const std::string msg =
+				"Failed to write to file " + filename +
+				": zero-length write";
+
+			Log(libecap::flXaction | libecap::ilNormal) << msg;
+			throw libecap::TextException(msg);
+		}
+
+		total_written += static_cast<libecap::size_type>(written);
+	}
+
+	return total_written;
 }
 
 //------------------------------------------------------------------------------
 void ContentFileIO::Shift(libecap::size_type bytes)
 {
-    offset += bytes;
+	offset += bytes;
 }
 
 //------------------------------------------------------------------------------
 void ContentFileIO::ResetOffset()
 {
-    offset = 0;
+	offset = 0;
 }
 
 //------------------------------------------------------------------------------
 libecap::Area ContentFileIO::Read(
-    libecap::size_type offset,
-    libecap::size_type size)
+	libecap::size_type offset,
+	libecap::size_type size)
 {
-    if (size == 0)
-        return libecap::Area();
+	if (size == 0)
+		return libecap::Area();
 
-    Must(fd);
+	Must(fd != -1);
 
-    const libecap::size_type position = this->offset + offset;
-    Must(lseek(fd, position, SEEK_SET) != -1);
+	const libecap::size_type position = this->offset + offset;
+	Must(::lseek(fd, position, SEEK_SET) != -1);
 
-    libecap::shared_ptr<MemoryAreaDetails> details(
-        new MemoryAreaDetails(size));
+	libecap::shared_ptr<MemoryAreaDetails> details(
+		new MemoryAreaDetails(size));
 
-    const ssize_t result = read(fd, details->GetAreaStart(), size);
-    if (result != -1)
-        return libecap::Area(details->GetAreaStart(), result, details);
+	ssize_t result;
 
-    return libecap::Area();
+	do {
+		result = ::read(fd, details->GetAreaStart(), size);
+	} while (result == -1 && errno == EINTR);
+
+	if (result == -1)
+		return libecap::Area();
+
+	return libecap::Area(
+		details->GetAreaStart(),
+		static_cast<libecap::size_type>(result),
+		details);
 }
 
 //------------------------------------------------------------------------------
-void ContentFileIO::ApplyFilter(libecap::shared_ptr<MetadataFilter> filter)
+void ContentFileIO::ApplyFilter(
+	libecap::shared_ptr<MetadataFilter> filter)
 {
-    if (!filter)
-        return;
+	if (!filter)
+		return;
 
-    CloseFile();
+	CloseFile();
 
-    try
-    {
-        filter->ProcessFile(filename);
-    }
-    catch (MetadataFilter::Exception& e)
-    {
-        OpenFile();
-        throw e;
-    }
+	try {
+		filter->ProcessFile(filename);
+	} catch (...) {
+		OpenFile();
+		throw;
+	}
 
-    OpenFile();
+	OpenFile();
 }
 
 //------------------------------------------------------------------------------
-uint64_t ContentFileIO::GetLength() const
+std::uint64_t ContentFileIO::GetLength() const
 {
-    struct stat statbuf;
+	struct stat statbuf;
 
-    if (fstat(fd, &statbuf) == -1)
-    {
-        std::string msg = std::string("Failed to get file size of ") +
-            filename + ": " + strerror(errno);
-        Log(libecap::flXaction | libecap::ilNormal) << msg;
-        throw libecap::TextException(msg);
-    }
+	if (::fstat(fd, &statbuf) == -1) {
+		const int error = errno;
+		const std::string msg =
+			"Failed to get file size of " +
+			filename + ": " + std::strerror(error);
 
-    return statbuf.st_size;
+		Log(libecap::flXaction | libecap::ilNormal) << msg;
+		throw libecap::TextException(msg);
+	}
+
+	return static_cast<std::uint64_t>(statbuf.st_size);
 }
 
 //------------------------------------------------------------------------------
 void ContentFileIO::OpenFile()
 {
-    fd = open(filename.c_str(), O_RDONLY);
-    if (fd == -1)
-    {
-        fd = 0;
-        std::string msg = "Failed to open file " + filename +
-            ": " + strerror(errno);
-        Log(libecap::flXaction | libecap::ilNormal) << msg;
-        throw libecap::TextException(msg);
-    }
+	fd = ::open(filename.c_str(), O_RDONLY);
+	if (fd == -1) {
+		const int error = errno;
+		const std::string msg =
+			"Failed to open file " + filename +
+			": " + std::strerror(error);
+
+		Log(libecap::flXaction | libecap::ilNormal) << msg;
+		throw libecap::TextException(msg);
+	}
 }
 
 //------------------------------------------------------------------------------
 void ContentFileIO::CloseFile()
 {
-    if (fd)
-    {
-        if (close(fd) != 0)
-        {
-            Log(libecap::flXaction | libecap::ilNormal)
-                << "failed to close file "
-                << filename << ": "
-                << strerror(errno);
-        }
+	if (fd != -1) {
+		const int result = ::close(fd);
+		const int error = errno;
 
-        fd = 0;
-    }
+		fd = -1;
 
+		if (result != 0) {
+			Log(libecap::flXaction | libecap::ilNormal)
+				<< "failed to close file "
+				<< filename << ": "
+				<< std::strerror(error);
+		}
+	}
 }
 
 //------------------------------------------------------------------------------
 void ContentFileIO::RemoveFile()
 {
-    if (!filename.empty())
-    {
-        if (remove(filename.c_str()) != 0)
-        {
-            Log(libecap::flXaction | libecap::ilDebug)
-                << "failed to remove file "
-                << filename << ": "
-                << strerror(errno);
-        }
+	if (!filename.empty()) {
+		if (std::remove(filename.c_str()) != 0) {
+			const int error = errno;
 
-        filename.clear();
-    }
+			Log(libecap::flXaction | libecap::ilDebug)
+				<< "failed to remove file "
+				<< filename << ": "
+				<< std::strerror(error);
+		}
 
+		filename.clear();
+	}
 }

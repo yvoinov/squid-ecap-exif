@@ -1,23 +1,18 @@
-#ifndef __MEMORY_AREA_DETAILS_HPP
-#define __MEMORY_AREA_DETAILS_HPP
+#ifndef __MEMORY_AREA_DETAILS_HPP__
+#define __MEMORY_AREA_DETAILS_HPP__
 
 #include <libecap/common/area.h>
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class MemoryAreaDetails
-    : public libecap::AreaDetails
-{
+class MemoryAreaDetails : public libecap::AreaDetails {
 public:
-    MemoryAreaDetails(libecap::size_type size);
-    ~MemoryAreaDetails();
+	explicit MemoryAreaDetails(libecap::size_type size);
+	~MemoryAreaDetails();
 
-    char* GetAreaStart();
-
+	char* GetAreaStart();
 private:
-    char* start;
-    libecap::size_type size;
+	char* start;
 };
 
 }

@@ -7,30 +7,23 @@
 
 #include "MetadataFilter.hpp"
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class RuntimeMetadataFilter
-    : public MetadataFilter
-{
+class RuntimeMetadataFilter : public MetadataFilter {
 public:
-    RuntimeMetadataFilter();
-    ~RuntimeMetadataFilter();
+	RuntimeMetadataFilter();
+	~RuntimeMetadataFilter();
 
-    void ProcessFile(const std::string& path);
+	void ProcessFile(const std::string& path);
 
-    void ProcessMemory(
-        uint8_t** buffer,
-        int* size);
+	void ProcessMemory(std::uint8_t** buffer, int* size);
 
-    bool IsMimeTypeSupported(const std::string& mime_type) const;
+	bool IsMimeTypeSupported(const std::string& mime_type) const;
 
-    bool CanProcess(const std::string& path) const;
-    bool CanProcess(
-        uint8_t* buffer,
-        int size) const;
+	bool CanProcess(const std::string& path) const;
+	bool CanProcess(std::uint8_t* buffer, int size) const;
 
-    bool SupportsInMemoryProcessing() const;
+	bool SupportsInMemoryProcessing() const;
 };
 
 }

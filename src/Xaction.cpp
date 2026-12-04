@@ -1,11 +1,14 @@
+
 #include "Xaction.hpp"
 
-#ifdef MEASURE_EXECUTION_TIME
-#include <cstring>
-#endif
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <string>
 
-#include <sstream>
-#include <stdexcept>
+#ifdef MEASURE_EXECUTION_TIME
+#include <time.h>
+#endif
 
 #include <libecap/common/errors.h>
 #include <libecap/common/header.h>
@@ -18,352 +21,434 @@
 #include "Log.hpp"
 #include "MetadataFilterFactory.hpp"
 
+using namespace ExifAdapter;
+
+namespace {
+
+constexpr libecap::size_type c_max_ab_content_size = 32 * 1024;
+
 #ifdef MEASURE_EXECUTION_TIME
-static uint64_t GetCurrentTime()
+std::uint64_t GetCurrentTime()
 {
-    struct timespec tp;
-    memset(&tp, 0, sizeof(tp));
-    clock_gettime(CLOCK_MONOTONIC, &tp);
-    uint64_t time = (uint64_t)tp.tv_sec * (uint64_t)1000000000 + (uint64_t)tp.tv_nsec;
-    return time;
+	timespec tp = {};
+	::clock_gettime(CLOCK_MONOTONIC, &tp);
+
+	return static_cast<std::uint64_t>(tp.tv_sec) * 1000000000ULL +
+		static_cast<std::uint64_t>(tp.tv_nsec);
 }
 #endif
 
-using namespace ExifAdapter;
+bool ParseContentLength(
+	const libecap::Area& value,
+	std::uint64_t& length)
+{
+	if (!value.start || value.size == 0)
+		return false;
 
-const libecap::size_type MAX_AB_CONTENT_SIZE = 32 * 1024;
+	const char* position = value.start;
+	const char* const end = position + value.size;
+
+	while (position != end &&
+		(*position == ' ' || *position == '\t'))
+		++position;
+
+	if (position == end)
+		return false;
+
+	std::uint64_t parsed_length = 0;
+	const std::uint64_t max_length =
+		std::numeric_limits<std::uint64_t>::max();
+
+	bool has_digits = false;
+
+	while (position != end &&
+		*position >= '0' && *position <= '9') {
+		const std::uint64_t digit =
+			static_cast<std::uint64_t>(*position - '0');
+
+		if (parsed_length > (max_length - digit) / 10)
+			return false;
+
+		parsed_length = parsed_length * 10 + digit;
+		++position;
+		has_digits = true;
+	}
+
+	while (position != end &&
+		(*position == ' ' || *position == '\t'))
+		++position;
+
+	if (!has_digits || position != end)
+		return false;
+
+	length = parsed_length;
+	return true;
+}
+
+} // namespace
 
 //------------------------------------------------------------------------------
-Xaction::Xaction(libecap::host::Xaction *x)
-    : hostx(x)
-    , vb_offset(0)
-    , vb_at_end(false)
+Xaction::Xaction(libecap::host::Xaction* x)
+	: hostx(x)
+	, receivingVb(OpState::opUndecided)
+	, sendingAb(OpState::opUndecided)
+	, vb_offset(0)
+	, vb_at_end(false)
 #ifdef MEASURE_EXECUTION_TIME
-    , start_time(0)
-    , first_data_received_time(0)
-    , all_data_received_time(0)
-    , data_processed_time(0)
+	, start_time(0)
+	, first_data_received_time(0)
+	, all_data_received_time(0)
+	, data_processed_time(0)
 #endif
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "Xaction";
+	Log(libecap::flXaction | libecap::ilDebug) << "Xaction";
 }
 
 //------------------------------------------------------------------------------
 Xaction::~Xaction()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "~Xaction";
+	Log(libecap::flXaction | libecap::ilDebug) << "~Xaction";
 
-    if (libecap::host::Xaction *x = hostx) {
+	if (libecap::host::Xaction* x = hostx) {
 		hostx = nullptr;
 		x->adaptationAborted();
-    }
+	}
 }
 
 //------------------------------------------------------------------------------
-const libecap::Area Xaction::option(const libecap::Name &) const
+const libecap::Area Xaction::option(const libecap::Name&) const
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "option";
+	Log(libecap::flXaction | libecap::ilDebug) << "option";
 
-	return libecap::Area(); // this transaction has no meta-information
+	return libecap::Area();
 }
 
 //------------------------------------------------------------------------------
-void Xaction::visitEachOption(libecap::NamedValueVisitor &) const {
-	// this transaction has no meta-information to pass to the visitor
-    Log(libecap::flXaction | libecap::ilDebug) << "visitEachOption";
+void Xaction::visitEachOption(libecap::NamedValueVisitor&) const
+{
+	Log(libecap::flXaction | libecap::ilDebug) << "visitEachOption";
 }
 
 //------------------------------------------------------------------------------
 void Xaction::start()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "start";
+	Log(libecap::flXaction | libecap::ilDebug) << "start";
 
 #ifdef MEASURE_EXECUTION_TIME
-    start_time = GetCurrentTime();
+	start_time = GetCurrentTime();
 #endif
 
-    Must(hostx);
+	Must(hostx);
 
-    const std::string content_type = getContentType();
+	const std::string content_type = getContentType();
 
-    filter = MetadataFilterFactory::CreateFilter(content_type);
-    if (!filter)
-        Log(libecap::flXaction | libecap::ilDebug) << "can't create filter for type " << content_type;
+	filter = MetadataFilterFactory::CreateFilter(content_type);
 
-    if (!shouldProcess(content_type))
-    {
-        // make this adapter non-callable
-        libecap::host::Xaction *x = hostx;
-        hostx = nullptr;
+	if (!filter)
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "can't create filter for type " << content_type;
 
-        // tell the host to use the virgin message
-        x->useVirgin();
-        return;
-    }
+	if (!shouldProcess(content_type)) {
+		libecap::host::Xaction* x = hostx;
+		hostx = nullptr;
 
-    createAdaptedContentIo(content_type);
+		x->useVirgin();
+		return;
+	}
 
-    hostx->vbMake();
+	createAdaptedContentIo(content_type);
+
+	receivingVb = OpState::opOn;
+	hostx->vbMake();
 }
 
 //------------------------------------------------------------------------------
 void Xaction::stop()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "stop";
+	Log(libecap::flXaction | libecap::ilDebug) << "stop";
 
-    hostx = nullptr;	// the caller will delete
+	hostx = nullptr;
 
-    content.reset();
-    filter.reset();
+	content.reset();
+	filter.reset();
 
 #ifdef MEASURE_EXECUTION_TIME
-    uint64_t stop_time = GetCurrentTime();
-    uint64_t all_time = stop_time - start_time;
+	const std::uint64_t stop_time = GetCurrentTime();
 
-    Log(libecap::flXaction | libecap::ilDebug)
-        << "EXIF-eCAP: Xaction execution time: " << all_time
-        << " first data: " << first_data_received_time - start_time
-        << " all_data: " << all_data_received_time - first_data_received_time
-        << " data_processed_time: " << data_processed_time - all_data_received_time
-        << " send_data: " << stop_time - data_processed_time;
+	const std::uint64_t first_data_time =
+		first_data_received_time != 0 ?
+			first_data_received_time - start_time : 0;
+
+	const std::uint64_t receive_time =
+		first_data_received_time != 0 &&
+		all_data_received_time != 0 ?
+			all_data_received_time - first_data_received_time : 0;
+
+	const std::uint64_t process_time =
+		all_data_received_time != 0 &&
+		data_processed_time != 0 ?
+			data_processed_time - all_data_received_time : 0;
+
+	const std::uint64_t send_time =
+		data_processed_time != 0 ?
+			stop_time - data_processed_time : 0;
+
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "EXIF-eCAP: Xaction execution time: "
+		<< stop_time - start_time
+		<< " first data: " << first_data_time
+		<< " all_data: " << receive_time
+		<< " data_processed_time: " << process_time
+		<< " send_data: " << send_time;
 #endif
 }
 
 //------------------------------------------------------------------------------
 void Xaction::abDiscard()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "abDiscard";
+	Log(libecap::flXaction | libecap::ilDebug) << "abDiscard";
+
+	if (sendingAb != OpState::opUndecided)
+		return;
+
+	sendingAb = OpState::opNever;
+	stopVb();
 }
 
 //------------------------------------------------------------------------------
 void Xaction::abMake()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "abMake";
+	Log(libecap::flXaction | libecap::ilDebug) << "abMake";
 
-    content->ResetOffset();
+	if (sendingAb != OpState::opUndecided)
+		return;
 
-    hostx->noteAbContentAvailable();
-    hostx->noteAbContentDone(vb_at_end);
+	Must(hostx);
+	Must(content);
+
+	sendingAb = OpState::opOn;
+
+	content->ResetOffset();
+
+	hostx->noteAbContentAvailable();
+	hostx->noteAbContentDone(vb_at_end);
 }
 
 //------------------------------------------------------------------------------
 void Xaction::abMakeMore()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "abMakeMore";
-    // Fixed: handle
-    Must(receivingVb == OpState::opOn);	/* A precondition for receiving more vb */
-    hostx->vbMakeMore();
+	Log(libecap::flXaction | libecap::ilDebug) << "abMakeMore";
+
+	Must(receivingVb == OpState::opOn);
+	Must(hostx);
+
+	hostx->vbMakeMore();
 }
 
 //------------------------------------------------------------------------------
 void Xaction::abStopMaking()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "abStopMaking";
-    // Fixed: handle
-    sendingAb = OpState::opComplete;
-    /* We do not need more vb if the host is not interested in more ab */
-    stopVb();
+	Log(libecap::flXaction | libecap::ilDebug) << "abStopMaking";
+
+	sendingAb = OpState::opComplete;
+	stopVb();
 }
 
 //------------------------------------------------------------------------------
 libecap::Area Xaction::abContent(
-    libecap::size_type offset,
-    libecap::size_type size)
+	libecap::size_type offset,
+	libecap::size_type size)
 {
-    Log(libecap::flXaction | libecap::ilDebug)
-        << "abContent offset: " << offset
-        << " size: " << size;
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "abContent offset: " << offset
+		<< " size: " << size;
 
-    const libecap::size_type corrected_size =
-        std::min(size, MAX_AB_CONTENT_SIZE);
+	const libecap::size_type corrected_size =
+		std::min(size, c_max_ab_content_size);
 
-    return content->Read(offset, corrected_size);
+	return content->Read(offset, corrected_size);
 }
 
 //------------------------------------------------------------------------------
 void Xaction::abContentShift(libecap::size_type size)
 {
-    Log(libecap::flXaction | libecap::ilDebug)
-        << "abContentShift bytes: " << size;
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "abContentShift bytes: " << size;
 
-    content->Shift(size);
+	content->Shift(size);
 }
 
 //------------------------------------------------------------------------------
 void Xaction::noteVbContentDone(bool at_end)
 {
-    Log(libecap::flXaction | libecap::ilDebug)
-        << "noteVbContentDone at_end: " << at_end;
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "noteVbContentDone at_end: " << at_end;
 
 #ifdef MEASURE_EXECUTION_TIME
-    all_data_received_time = GetCurrentTime();
+	all_data_received_time = GetCurrentTime();
 #endif
 
-    vb_at_end = at_end;
+	vb_at_end = at_end;
+	receivingVb = OpState::opComplete;
 
-    Must(hostx);
-    hostx->vbStopMaking();
+	Must(hostx);
+	hostx->vbStopMaking();
 
-    if (vb_offset == 0)
-    {
-        // there were no body
-        hostx->useVirgin();
-        return;
-    }
+	if (vb_offset == 0) {
+		hostx->useVirgin();
+		return;
+	}
 
-    try
-    {
-        content->ApplyFilter(filter);
-    }
-    catch (MetadataFilter::Exception& e)
-    {
-        Log(libecap::flXaction | libecap::ilDebug)
-            << "metadata filter failed to process data "
-            << ": " << e.what();
-        // host probably already got rid of virgin body
-        // so we have to return him unprocessed one
-    }
+	try {
+		content->ApplyFilter(filter);
+	}
+	catch (const MetadataFilter::Exception& e) {
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "metadata filter failed to process data: "
+			<< e.what();
+	}
 
 #ifdef MEASURE_EXECUTION_TIME
-    data_processed_time = GetCurrentTime();
+	data_processed_time = GetCurrentTime();
 #endif
 
-    libecap::shared_ptr<libecap::Message> adapted = hostx->virgin().clone();
-    Must(adapted != 0);
+	libecap::shared_ptr<libecap::Message> adapted =
+		hostx->virgin().clone();
 
-    adapted->header().removeAny(libecap::headerContentLength);
+	Must(adapted != 0);
 
-    uint64_t content_length = content->GetLength();
+	adapted->header().removeAny(libecap::headerContentLength);
 
-    std::stringstream output;
-    output << content_length;
+	const std::uint64_t content_length = content->GetLength();
 
-    const libecap::Header::Value length =
-        libecap::Area::FromTempString(output.str());
-    adapted->header().add(libecap::headerContentLength, length);
+	const libecap::Header::Value length =
+		libecap::Area::FromTempString(
+			std::to_string(content_length));
 
-    hostx->useAdapted(adapted);
+	adapted->header().add(libecap::headerContentLength, length);
+
+	hostx->useAdapted(adapted);
 }
 
 //------------------------------------------------------------------------------
 void Xaction::noteVbContentAvailable()
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "noteVbContentAvailable";
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "noteVbContentAvailable";
+
+	if (receivingVb != OpState::opOn)
+		return;
+
+	Must(hostx);
+
+	const libecap::Area vb = hostx->vbContent(0, libecap::nsize);
+
+	const libecap::size_type written = content->Write(vb);
+
+	vb_offset += written;
+	hostx->vbContentShift(written);
 
 #ifdef MEASURE_EXECUTION_TIME
-    if (first_data_received_time == 0)
-    {
-        first_data_received_time = GetCurrentTime();
-    }
+	if (first_data_received_time == 0)
+		first_data_received_time = GetCurrentTime();
 #endif
-
-    Must(hostx);
-
-    const libecap::Area vb = hostx->vbContent(0, libecap::nsize);
-
-    const size_t written = content->Write(vb);
-    vb_offset += written;
-    hostx->vbContentShift(written);
 }
 
 //------------------------------------------------------------------------------
 bool Xaction::shouldProcess(const std::string& content_type) const
 {
-    if (!hostx->virgin().body())
-    {
-        Log(libecap::flXaction | libecap::ilDebug) << "no body";
-        return false;
-    }
+	if (!hostx->virgin().body()) {
+		Log(libecap::flXaction | libecap::ilDebug) << "no body";
+		return false;
+	}
 
-    if (content_type.empty())
-        return false;
+	if (content_type.empty())
+		return false;
 
-    if (!MetadataFilterFactory::IsMimeTypeSupported(content_type))
-    {
-        Log(libecap::flXaction | libecap::ilDebug)
-            << "content type " << content_type
-            << " is not supported";
-        return false;
-    }
+	if (!MetadataFilterFactory::IsMimeTypeSupported(content_type)) {
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "content type " << content_type
+			<< " is not supported";
+		return false;
+	}
 
-    Log(libecap::flXaction | libecap::ilDebug)
-        << "content type "
-        << content_type
-        << " should be processed";
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "content type " << content_type
+		<< " should be processed";
 
-    return true;
+	return true;
 }
 
 //------------------------------------------------------------------------------
 void Xaction::createAdaptedContentIo(const std::string& content_type)
 {
-    Must(!content);
-    Must(hostx);
+	Must(!content);
+	Must(hostx);
 
-    bool length_found = false;
-    uint64_t length = 0;
+	bool length_found = false;
+	std::uint64_t length = 0;
 
-    const libecap::Header &header = hostx->virgin().header();
-    if (!header.hasAny(libecap::headerContentLength))
-        Log(libecap::flXaction | libecap::ilDebug) << "no content length";
-    else
-    {
-        const libecap::Area area = header.value(libecap::headerContentLength);
-        const std::string length_value(area.start, area.size);
-        std::istringstream is(length_value);
-        if (!(is >> length))
-            Log(libecap::flXaction | libecap::ilDebug) << "malformed content length";
+	const libecap::Header& header = hostx->virgin().header();
 
-        length_found = true;
-    }
+	if (!header.hasAny(libecap::headerContentLength)) {
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "no content length";
+	}
+	else {
+		const libecap::Area area =
+			header.value(libecap::headerContentLength);
 
-    if (length_found)
-    {
-        bool can_be_stored_in_memory = true;
+		if (ParseContentLength(area, length))
+			length_found = true;
+		else
+			Log(libecap::flXaction | libecap::ilDebug)
+				<< "malformed content length";
+	}
 
-        if (filter)
-        {
-            can_be_stored_in_memory =
-                filter->SupportsInMemoryProcessing();
-        }
+	if (length_found) {
+		const bool can_be_stored_in_memory =
+			!filter || filter->SupportsInMemoryProcessing();
 
-        content = ContentIOFactory::CreateContentIO(
-            content_type,
-            length,
-            can_be_stored_in_memory);
-    }
-    else
-        content = ContentIOFactory::CreateContentIO(content_type);
+		content = ContentIOFactory::CreateContentIO(
+			content_type,
+			length,
+			can_be_stored_in_memory);
+	}
+	else {
+		content = ContentIOFactory::CreateContentIO(content_type);
+	}
 
-    Must(content);
+	Must(content);
 }
 
 //------------------------------------------------------------------------------
 std::string Xaction::getContentType() const
 {
-    const libecap::Name content_type_header("Content-Type");
+	const libecap::Name content_type_header("Content-Type");
 
-    const libecap::Header &header = hostx->virgin().header();
-    if (!header.hasAny(content_type_header))
-    {
-        Log(libecap::flXaction | libecap::ilDebug) << "no content type";
-        return "";
-    }
+	const libecap::Header& header = hostx->virgin().header();
 
-    const libecap::Area type = header.value(content_type_header);
-    const std::string content_type_value(type.start, type.size);
-    return content_type_value;
+	if (!header.hasAny(content_type_header)) {
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "no content type";
+		return {};
+	}
+
+	const libecap::Area type = header.value(content_type_header);
+
+	return std::string(type.start, type.size);
 }
 
-/**
- * Tells the host that we are not interested in [more] vb if the host does not know that already
- */
-void Xaction::stopVb() {
+//------------------------------------------------------------------------------
+void Xaction::stopVb()
+{
 	if (receivingVb == OpState::opOn) {
-		hostx->vbStopMaking();
+		Must(hostx);
+
 		receivingVb = OpState::opComplete;
-	} else {
-		/* We already got the entire body or refused it earlier */
+		hostx->vbStopMaking();
+	}
+	else {
 		Must(receivingVb != OpState::opUndecided);
 	}
 }

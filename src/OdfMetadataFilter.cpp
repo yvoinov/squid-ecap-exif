@@ -1,6 +1,7 @@
 #include "OdfMetadataFilter.hpp"
 
 #include <cstring>
+#include <array>
 
 #include "zip.h"
 
@@ -13,10 +14,10 @@ using namespace ExifAdapter;
 //------------------------------------------------------------------------------
 OdfMetadataFilter::OdfMetadataFilter()
 {
-    mime_types.push_back("application/vnd.oasis.opendocument.text");
-    mime_types.push_back("application/vnd.oasis.opendocument.presentation");
-    mime_types.push_back("application/vnd.oasis.opendocument.spreadsheet");
-    mime_types.push_back("application/vnd.oasis.opendocument.graphics");
+	mime_types.push_back("application/vnd.oasis.opendocument.text");
+	mime_types.push_back("application/vnd.oasis.opendocument.presentation");
+	mime_types.push_back("application/vnd.oasis.opendocument.spreadsheet");
+	mime_types.push_back("application/vnd.oasis.opendocument.graphics");
 }
 
 //------------------------------------------------------------------------------
@@ -27,122 +28,117 @@ OdfMetadataFilter::~OdfMetadataFilter()
 //------------------------------------------------------------------------------
 void OdfMetadataFilter::ProcessFile(const std::string& path)
 {
-    Log(libecap::flXaction | libecap::ilDebug)
-        << "applying filter to odf file";
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "applying filter to odf file";
 
-    struct zip* archive = zip_open(path.c_str(), ZIP_CHECKCONS, NULL);
-    if (!archive)
-        throw MetadataFilter::Exception("Failed to open zip file");
+	zip_t* archive = zip_open(path.c_str(), ZIP_CHECKCONS, nullptr);
+	if (!archive)
+		throw MetadataFilter::Exception("Failed to open zip file");
 
-    if (!CanProcess(archive))
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception("Not a odf file");
-    }
+	try {
+		if (!CanProcess(archive))
+			throw MetadataFilter::Exception("Not a odf file");
 
-    int meta_xml_index = zip_name_locate(archive, "meta.xml", ZIP_FL_NOCASE);
-    if (meta_xml_index == -1)
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception("Failed to locate meta.xml");
-    }
+		const zip_int64_t meta_xml_index =
+			zip_name_locate(archive, "meta.xml", ZIP_FL_NOCASE);
 
-    struct zip_source *meta_xml_source = zip_source_buffer(
-        archive,
-        meta_xml_data,
-        strlen(meta_xml_data),
-        0);
-    if (!meta_xml_source)
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception(
-            "Failed to create new meta.xml source");
-    }
+		if (meta_xml_index < 0)
+			throw MetadataFilter::Exception("Failed to locate meta.xml");
 
-    if (zip_replace(
-            archive,
-            meta_xml_index,
-            meta_xml_source) == -1)
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception(
-            "Failed to replace meta.xml file");
-    }
+		zip_source_t* meta_xml_source = zip_source_buffer(
+			archive,
+			meta_xml_data,
+			std::strlen(meta_xml_data),
+			0);
 
-    if (zip_close(archive) == -1)
-    {
-        throw MetadataFilter::Exception(
-            "Failed to write changes");
-    }
+		if (!meta_xml_source)
+			throw MetadataFilter::Exception(
+				"Failed to create new meta.xml source");
+
+		if (zip_file_replace(
+				archive,
+				static_cast<zip_uint64_t>(meta_xml_index),
+				meta_xml_source,
+				0) == -1) {
+			zip_source_free(meta_xml_source);
+			throw MetadataFilter::Exception(
+				"Failed to replace meta.xml file");
+		}
+
+		if (zip_close(archive) == -1)
+			throw MetadataFilter::Exception("Failed to write changes");
+
+		archive = nullptr;
+	}
+	catch (...) {
+		if (archive)
+			zip_discard(archive);
+		throw;
+	}
 }
 
 //------------------------------------------------------------------------------
-void OdfMetadataFilter::ProcessMemory(
-    uint8_t** buffer,
-    int* size)
+void OdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
 {
-    (void) buffer;
-    (void) size;
-    throw MetadataFilter::Exception("filter can't process in memory");
+	static_cast<void>(buffer);
+	static_cast<void>(size);
+	throw MetadataFilter::Exception("filter can't process in memory");
 }
 
 //------------------------------------------------------------------------------
 bool OdfMetadataFilter::CanProcess(const std::string& path) const
 {
-    struct zip* archive = zip_open(path.c_str(), 0, NULL);
-    if (!archive)
-        return false;
+	zip_t* archive = zip_open(path.c_str(), 0, nullptr);
+	if (!archive)
+		return false;
 
-    bool can_process = CanProcess(archive);
+	const bool can_process = CanProcess(archive);
 
-    zip_close(archive);
+	zip_discard(archive);
 
-    return can_process;
+	return can_process;
 }
 
 //------------------------------------------------------------------------------
-bool OdfMetadataFilter::CanProcess(
-    uint8_t* buffer,
-    int size) const
+bool OdfMetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
 {
-    (void) buffer;
-    (void) size;
-    return false;
+	static_cast<void>(buffer);
+	static_cast<void>(size);
+	return false;
 }
 
 //------------------------------------------------------------------------------
 bool OdfMetadataFilter::SupportsInMemoryProcessing() const
 {
-    return false;
+	return false;
 }
 
 //------------------------------------------------------------------------------
-bool OdfMetadataFilter::CanProcess(struct zip* archive) const
+bool OdfMetadataFilter::CanProcess(zip_t* archive) const
 {
-    struct zip_file *mimetype_file = zip_fopen(
-        archive,
-        "mimetype",
-        ZIP_FL_NOCASE);
-    if (!mimetype_file)
-        return false;
+	zip_file_t* mimetype_file = zip_fopen(
+		archive,
+		"mimetype",
+		ZIP_FL_NOCASE);
 
-    const unsigned buffer_size = 100;
-    char buffer[buffer_size] = {0};
-    int bytes_read = zip_fread(mimetype_file, buffer, buffer_size);
-    if (bytes_read == -1)
-    {
-        zip_fclose(mimetype_file);
-        return false;
-    }
+	if (!mimetype_file)
+		return false;
 
-    std::string mimetype(buffer);
-    if (!IsMimeTypeSupported(mimetype))
-    {
-        zip_fclose(mimetype_file);
-        return false;
-    }
+	std::array<char, 100> buffer = {};
 
-    zip_fclose(mimetype_file);
+	const zip_int64_t bytes_read = zip_fread(
+		mimetype_file,
+		buffer.data(),
+		buffer.size());
 
-    return true;
+	const int close_result = zip_fclose(mimetype_file);
+
+	if (bytes_read < 0 || close_result < 0)
+		return false;
+
+	const std::string mimetype(
+		buffer.data(),
+		static_cast<std::size_t>(bytes_read));
+
+	return IsMimeTypeSupported(mimetype);
 }

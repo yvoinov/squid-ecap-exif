@@ -3,34 +3,24 @@
 
 #include "MetadataFilter.hpp"
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class Mp4MetadataFilter
-    : public MetadataFilter
-{
+class Mp4MetadataFilter : public MetadataFilter {
 public:
-    Mp4MetadataFilter();
-    ~Mp4MetadataFilter();
+	Mp4MetadataFilter();
+	~Mp4MetadataFilter();
 
-    void ProcessFile(const std::string& path);
+	void ProcessFile(const std::string& path);
 
-    void ProcessMemory(
-        uint8_t** buffer,
-        int* size);
+	void ProcessMemory(std::uint8_t** buffer, int* size);
 
-    bool CanProcess(const std::string& path) const;
-    bool CanProcess(
-        uint8_t* buffer,
-        int size) const;
+	bool CanProcess(const std::string& path) const;
+	bool CanProcess(std::uint8_t* buffer, int size) const;
 
-    bool SupportsInMemoryProcessing() const;
-
+	bool SupportsInMemoryProcessing() const;
 private:
-    bool IsFtypSupported(const char* atom) const;
-    void ProcessMoov(
-        uint8_t* buffer,
-        uint64_t size);
+	bool IsFtypSupported(const char* atom) const;
+	void ProcessMoov(std::uint8_t* buffer, std::uint64_t size);
 };
 
 }

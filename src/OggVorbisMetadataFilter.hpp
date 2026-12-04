@@ -3,28 +3,21 @@
 
 #include "MetadataFilter.hpp"
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class OggVorbisMetadataFilter
-    : public MetadataFilter
-{
+class OggVorbisMetadataFilter : public MetadataFilter {
 public:
-    OggVorbisMetadataFilter();
-    ~OggVorbisMetadataFilter();
+	OggVorbisMetadataFilter();
+	~OggVorbisMetadataFilter();
 
-    void ProcessFile(const std::string& path);
+	void ProcessFile(const std::string& path);
 
-    void ProcessMemory(
-        uint8_t** buffer,
-        int* size);
+	void ProcessMemory(std::uint8_t** buffer, int* size);
 
-    bool CanProcess(const std::string& path) const;
-    bool CanProcess(
-        uint8_t* buffer,
-        int size) const;
+	bool CanProcess(const std::string& path) const;
+	bool CanProcess(std::uint8_t* buffer, int size) const;
 
-    bool SupportsInMemoryProcessing() const;
+	bool SupportsInMemoryProcessing() const;
 };
 
 }

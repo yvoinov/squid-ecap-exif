@@ -1,5 +1,4 @@
 # eCAP EXIF metadata filter
-[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](https://github.com/yvoinov/squid-ecap-exif/blob/master/LICENSE)
 
 eCAP adapter for stripping EXIF and other metadata from files,
 primarly JPEG.
@@ -83,7 +82,7 @@ Example configuration for stripping metadata from outgoing requests.
 
     ecap_enable on
     loadable_modules /usr/local/lib/ecap_adapter_exif.so
-    ecap_service eReqmod reqmod_precache bypass=off ecap://www.thecacheworks.com/exif-filter
+    ecap_service eReqmod reqmod_precache bypass=off ecap://www.thecacheworks.com/ecap-exif-filter
 
     adaptation_service_set reqFilter eReqmod
     adaptation_access reqFilter allow all

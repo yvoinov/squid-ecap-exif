@@ -2,34 +2,38 @@
 
 #include <fstream>
 
-#include <errno.h>
+#include <cerrno>
 #include <fcntl.h>
 #include <cstring>
+#include <array>
+#include <limits>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "Log.hpp"
 
-#define BE_32(x) ((((uint8_t*)(x))[0] << 24) | \
-                  (((uint8_t*)(x))[1] << 16) | \
-                  (((uint8_t*)(x))[2] << 8) |  \
-                  ((uint8_t*)(x))[3])
+static std::uint32_t ReadBE32(const std::uint8_t* p_data) {
+	return (static_cast<std::uint32_t>(p_data[0]) << 24) |
+		(static_cast<std::uint32_t>(p_data[1]) << 16) |
+		(static_cast<std::uint32_t>(p_data[2]) << 8) |
+		static_cast<std::uint32_t>(p_data[3]);
+}
 
 using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
 Mp4MetadataFilter::Mp4MetadataFilter()
 {
-    mime_types.push_back("audio/3gpp");
-    mime_types.push_back("audio/3gpp2");
-    mime_types.push_back("video/3gpp");
-    mime_types.push_back("video/3gpp2");
-    mime_types.push_back("audio/mp4");
-    mime_types.push_back("audio/mp4a-latm");
-    mime_types.push_back("audio/x-m4a");
-    mime_types.push_back("video/mp4");
-    mime_types.push_back("video/quicktime");
+	mime_types.push_back("audio/3gpp");
+	mime_types.push_back("audio/3gpp2");
+	mime_types.push_back("video/3gpp");
+	mime_types.push_back("video/3gpp2");
+	mime_types.push_back("audio/mp4");
+	mime_types.push_back("audio/mp4a-latm");
+	mime_types.push_back("audio/x-m4a");
+	mime_types.push_back("video/mp4");
+	mime_types.push_back("video/quicktime");
 }
 
 //------------------------------------------------------------------------------
@@ -38,277 +42,282 @@ Mp4MetadataFilter::~Mp4MetadataFilter()
 }
 
 //------------------------------------------------------------------------------
-void Mp4MetadataFilter::ProcessFile(const std::string& path)
-{
-    int fd = open(path.c_str(), O_RDWR);
-    if (fd == -1)
-    {
-        std::string msg = std::string("Failed to open file ") + path;
-        throw MetadataFilter::Exception(msg);
-    }
+void Mp4MetadataFilter::ProcessFile(const std::string& path) {
+	const int fd = open(path.c_str(), O_RDWR);
+	if (fd == -1) {
+		const std::string msg = "Failed to open file " + path;
+		throw MetadataFilter::Exception(msg);
+	}
 
-    const int64_t ftyp_size = 12;
-    char ftyp[ftyp_size] = {0};
+	try {
+		const auto read_exact = [fd](
+			void* buffer,
+			std::size_t size,
+			off_t offset) {
+			std::uint8_t* data = static_cast<std::uint8_t*>(buffer);
 
-    if (pread(fd, ftyp, ftyp_size, 0) != ftyp_size)
-    {
-        close(fd);
-        throw MetadataFilter::Exception("Failed to read header");
-    }
+			while (size > 0) {
+				const ssize_t count = pread(fd, data, size, offset);
 
-    if (!IsFtypSupported(&ftyp[4]))
-    {
-        close(fd);
-        throw MetadataFilter::Exception("File format is not supported");
-    }
+				if (count == -1) {
+					if (errno == EINTR)
+						continue;
+					return false;
+				}
 
-    struct stat statbuf;
+				if (count == 0)
+					return false;
 
-    if (fstat(fd, &statbuf) == -1)
-    {
-        std::string msg = std::string("Failed to get file size of ") +
-            path + ": " + strerror(errno);
-        throw MetadataFilter::Exception(msg);
-    }
+				data += count;
+				size -= static_cast<std::size_t>(count);
+				offset += count;
+			}
 
-    int64_t file_size = statbuf.st_size;
+			return true;
+		};
 
-    off_t position = lseek(fd, 0, SEEK_CUR);
+		struct stat statbuf;
 
-    if (position == (off_t)-1)
-    {
-        close(fd);
-        throw MetadataFilter::Exception("Failed to get file position");
-    }
+		if (fstat(fd, &statbuf) == -1) {
+			const std::string msg = "Failed to get file size of " +
+				path + ": " + std::strerror(errno);
+			throw MetadataFilter::Exception(msg);
+		}
 
-    const int64_t atom_header_size = 8;
-    char atom[atom_header_size] = {0};
+		const off_t file_size = statbuf.st_size;
 
-    while (position < file_size - 8)
-    {
-        if (read(fd, atom, atom_header_size) == -1)
-        {
-            close(fd);
-            throw MetadataFilter::Exception("Failed to read atom");
-        }
+		if (file_size < 12)
+			throw MetadataFilter::Exception("Invalid file size");
 
-        uint32_t atom_size = (uint32_t)BE_32(&atom[0]);
-        std::string atom_type = std::string("") +
-            atom[4] + atom[5] + atom[6] + atom[7];
+		std::array<std::uint8_t, 12> ftyp = {};
 
-        if (atom_size + position > file_size ||
-            atom_size == 0)
-        {
-            throw MetadataFilter::Exception("Failed to parse");
-        }
+		if (!read_exact(ftyp.data(), ftyp.size(), 0))
+			throw MetadataFilter::Exception("Failed to read header");
 
-        if (atom_type == "moov")
-        {
-            off_t offset = position;
-            off_t pa_offset = offset & ~(sysconf(_SC_PAGE_SIZE) - 1);
+		if (!IsFtypSupported(
+			reinterpret_cast<const char*>(ftyp.data() + 4)))
+			throw MetadataFilter::Exception("File format is not supported");
 
-            if (offset + atom_size > file_size)
-            {
-                close(fd);
-                throw MetadataFilter::Exception("moov size > file size");
-            }
+		constexpr std::size_t atom_header_size = 8;
+		std::array<std::uint8_t, atom_header_size> atom = {};
 
-            if (lseek(fd, 0, SEEK_SET) == (off_t)-1)
-            {
-                close (fd);
-                throw MetadataFilter::Exception("Failed to seek to the beginning of file");
-            }
+		off_t position = 0;
 
-            void* mmaped = mmap(
-                NULL,
-                atom_size + offset - pa_offset,
-                PROT_READ | PROT_WRITE,
-                MAP_SHARED,
-                fd,
-                pa_offset);
+		while (position < file_size) {
+			const off_t remaining = file_size - position;
 
-            uint8_t *moov = reinterpret_cast<uint8_t*>(mmaped);
-            moov = moov + offset - pa_offset;
-            try
-            {
-                ProcessMoov(moov, atom_size);
-            }
-            catch (MetadataFilter::Exception& e)
-            {
-                munmap(mmaped, atom_size + offset - pa_offset);
-                close(fd);
-                throw e;
-            }
-            munmap(mmaped, atom_size + offset - pa_offset);
-            break;
-        }
+			if (remaining < static_cast<off_t>(atom_header_size))
+				throw MetadataFilter::Exception("Incomplete atom header");
 
-        position = lseek(fd, atom_size - atom_header_size, SEEK_CUR);
-        if (position == (off_t)-1)
-        {
-            close(fd);
-            throw MetadataFilter::Exception("Faield to seek");
-        }
-    }
+			if (!read_exact(atom.data(), atom.size(), position))
+				throw MetadataFilter::Exception("Failed to read atom");
 
-    close(fd);
+			const std::uint32_t atom_size = ReadBE32(atom.data());
+			const std::string atom_type(
+				reinterpret_cast<const char*>(atom.data() + 4), 4);
+
+			if (atom_size < atom_header_size ||
+				static_cast<std::uint64_t>(atom_size) >
+					static_cast<std::uint64_t>(remaining))
+				throw MetadataFilter::Exception("Failed to parse");
+
+			if (atom_type == "moov") {
+				const long page_size_value = sysconf(_SC_PAGE_SIZE);
+
+				if (page_size_value <= 0)
+					throw MetadataFilter::Exception("Failed to get page size");
+
+				const off_t page_size = static_cast<off_t>(page_size_value);
+				const off_t pa_offset = position - position % page_size;
+				const off_t map_delta = position - pa_offset;
+
+				const std::uintmax_t map_delta_size =
+					static_cast<std::uintmax_t>(map_delta);
+				const std::uintmax_t max_size =
+					static_cast<std::uintmax_t>(
+						std::numeric_limits<std::size_t>::max());
+
+				if (map_delta_size > max_size ||
+					static_cast<std::uintmax_t>(atom_size) >
+						max_size - map_delta_size)
+					throw MetadataFilter::Exception("Invalid mapping size");
+
+				const std::size_t mapping_size =
+					static_cast<std::size_t>(map_delta_size + atom_size);
+
+				void* mapped = mmap(
+					nullptr,
+					mapping_size,
+					PROT_READ | PROT_WRITE,
+					MAP_SHARED,
+					fd,
+					pa_offset);
+
+				if (mapped == MAP_FAILED)
+					throw MetadataFilter::Exception("Failed to map moov atom");
+
+				std::uint8_t* moov =
+					static_cast<std::uint8_t*>(mapped) +
+					static_cast<std::size_t>(map_delta);
+
+				try {
+					ProcessMoov(moov, atom_size);
+				} catch (...) {
+					munmap(mapped, mapping_size);
+					throw;
+				}
+
+				if (munmap(mapped, mapping_size) == -1)
+					throw MetadataFilter::Exception("Failed to unmap moov atom");
+
+				break;
+			}
+
+			position += static_cast<off_t>(atom_size);
+		}
+	}
+	catch (...) {
+		close(fd);
+		throw;
+	}
+
+	close(fd);
 }
 
 //------------------------------------------------------------------------------
-void Mp4MetadataFilter::ProcessMemory(
-    uint8_t** buffer,
-    int* size)
+void Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
 {
-    if (*size <= 0)
-    {
-        throw MetadataFilter::Exception("Invalid buffer size");
-    }
+	if (*size <= 0)	throw MetadataFilter::Exception("Invalid buffer size");
 
-    uint8_t *data = *buffer;
-    uint64_t data_size = *size;
+	std::uint8_t* data = *buffer;
+	const std::uint64_t data_size = static_cast<std::uint64_t>(*size);
+	std::uint64_t position = 0;
 
-    uint64_t position = 0;
-    while (position < data_size - 8)
-    {
-        uint32_t atom_size = (uint32_t)BE_32(&data[position]);
-        std::string atom_type = std::string("") +
-            static_cast<char>(data[position + 4]) +
-            static_cast<char>(data[position + 5]) +
-            static_cast<char>(data[position + 6]) +
-            static_cast<char>(data[position + 7]);
+	while (data_size - position >= 8) {
+		const std::uint32_t atom_size = ReadBE32(data + position);
 
-        if (atom_size + position > data_size ||
-            atom_size == 0)
-        {
-            throw MetadataFilter::Exception("Failed to parse");
-        }
+		if (atom_size < 8 ||
+			static_cast<std::uint64_t>(atom_size) > data_size - position)
+			throw MetadataFilter::Exception("Failed to parse");
 
-        if (atom_type == "moov")
-        {
-            ProcessMoov(data + position, atom_size);
-        }
+		if (data[position + 4] == 'm' &&
+			data[position + 5] == 'o' &&
+			data[position + 6] == 'o' &&
+			data[position + 7] == 'v')
+			ProcessMoov(data + position, atom_size);
 
-        position += atom_size;
-    }
+		position += atom_size;
+	}
+
+	if (position != data_size)
+		throw MetadataFilter::Exception("Incomplete atom header");
 }
 
 //------------------------------------------------------------------------------
 bool Mp4MetadataFilter::CanProcess(const std::string& path) const
 {
-    std::ifstream file(path.c_str());
-    if (!file.is_open())
-    {
-        Log(libecap::flXaction | libecap::ilNormal)
-            << "can't open mp4 file";
-        return false;
-    }
+	std::ifstream file(path, std::ios::binary);
 
-    file.seekg(4);
-    if (!file.good())
-    {
-        Log(libecap::flXaction | libecap::ilNormal)
-            << "can't seek mp4 file";
-        return false;
-    }
+	if (!file) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "can't open mp4 file";
+		return false;
+	}
 
-    char atom[8] = {0};
-    file.read(atom, 8);
-    if (file.gcount() != 8)
-    {
-        Log(libecap::flXaction | libecap::ilNormal)
-            << "can't read mp4 file";
-        return false;
-    }
+	file.seekg(4, std::ios::beg);
 
-    return IsFtypSupported(atom);
+	if (!file) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "can't seek mp4 file";
+		return false;
+	}
+
+	std::array<char, 8> atom = {};
+
+	file.read(atom.data(), atom.size());
+
+	if (file.gcount() != static_cast<std::streamsize>(atom.size())) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "can't read mp4 file";
+		return false;
+	}
+
+	return IsFtypSupported(atom.data());
 }
 
 //------------------------------------------------------------------------------
-bool Mp4MetadataFilter::CanProcess(
-    uint8_t* buffer,
-    int size) const
+bool Mp4MetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
 {
-    if (size < 12)
-        return false;
+	if (size < 12) return false;
 
-    return IsFtypSupported(reinterpret_cast<char *>(&buffer[4]));
+	return IsFtypSupported(reinterpret_cast<char *>(&buffer[4]));
 }
 
 //------------------------------------------------------------------------------
 bool Mp4MetadataFilter::IsFtypSupported(const char* atom) const
 {
-    if (atom[0] != 'f' ||
-        atom[1] != 't' ||
-        atom[2] != 'y' ||
-        atom[3] != 'p')
-    {
-        Log(libecap::flXaction | libecap::ilDebug) << "no ftyp";
-        return false;
-    }
+	if (atom[0] != 'f' || atom[1] != 't' ||
+		atom[2] != 'y' || atom[3] != 'p') {
+		Log(libecap::flXaction | libecap::ilDebug) << "no ftyp";
+		return false;
+	}
 
-    const char* atom_type = &atom[4];
+	const char* atom_type = &atom[4];
 
-    if (atom_type[0] == '3' && atom_type[1] == 'g' && atom_type[2] == 'p')
-        return true;
+	if (atom_type[0] == '3' && atom_type[1] == 'g' && atom_type[2] == 'p')
+		return true;
 
-    if (atom_type[0] == 'q' && atom_type[1] == 't')
-        return true;
+	if (atom_type[0] == 'q' && atom_type[1] == 't')
+		return true;
 
-    if (atom_type[0] == 'i' && atom_type[1] == 's' && atom_type[2] == 'o')
-        return true;
+	if (atom_type[0] == 'i' && atom_type[1] == 's' && atom_type[2] == 'o')
+		return true;
 
-    if (atom_type[0] == 'M' && atom_type[1] == '4' && atom_type[2] == 'A')
-        return true;
+	if (atom_type[0] == 'M' && atom_type[1] == '4' && atom_type[2] == 'A')
+		return true;
 
-    return false;
+	return false;
 }
 
 //------------------------------------------------------------------------------
-void Mp4MetadataFilter::ProcessMoov(
-    uint8_t* moov,
-    uint64_t size)
+void Mp4MetadataFilter::ProcessMoov(std::uint8_t* moov,	std::uint64_t size)
 {
-    if (size < 8)
-        throw MetadataFilter::Exception("Invalid moov size");
+	if (size < 8) throw MetadataFilter::Exception("Invalid moov size");
 
-    uint32_t moov_atom_size = (uint32_t)BE_32(moov);
-    std::string moov_atom_type = std::string("") +
-        static_cast<char>(moov[4]) +
-        static_cast<char>(moov[5]) +
-        static_cast<char>(moov[6]) +
-        static_cast<char>(moov[7]);
+	const std::uint32_t moov_atom_size = ReadBE32(moov);
+	const std::string moov_atom_type(
+		reinterpret_cast<const char*>(moov + 4), 4);
 
-    if (size < moov_atom_size)
-        throw MetadataFilter::Exception("Invalid moov size");
+	if (moov_atom_type != "moov" ||
+		moov_atom_size < 8 ||
+		moov_atom_size > size)
+		throw MetadataFilter::Exception("Invalid moov atom");
 
-    uint64_t position = 8;
-    while (position < moov_atom_size)
-    {
-        uint32_t atom_size = (uint32_t)BE_32(&moov[position]);
-        std::string atom_type = std::string("") +
-            static_cast<char>(moov[position + 4]) +
-            static_cast<char>(moov[position + 5]) +
-            static_cast<char>(moov[position + 6]) +
-            static_cast<char>(moov[position + 7]);
+	std::uint64_t position = 8;
 
-        if (atom_size + position > moov_atom_size || atom_size == 0)
-            throw MetadataFilter::Exception("Failed to parse moov children");
+	while (position < moov_atom_size) {
+		if (moov_atom_size - position < 8)
+			throw MetadataFilter::Exception("Incomplete moov child header");
 
-        if (atom_type == "meta" || atom_type == "udta")
-        {
-            moov[position + 4] = 'f';
-            moov[position + 5] = 'r';
-            moov[position + 6] = 'e';
-            moov[position + 7] = 'e';
-            memset(&moov[position + 8], 0, atom_size - 8);
-        }
+		const std::uint32_t atom_size = ReadBE32(moov + position);
+		const std::string atom_type(
+			reinterpret_cast<const char*>(moov + position + 4), 4);
 
-        position += atom_size;
-    }
+		if (atom_size < 8 ||
+			atom_size > moov_atom_size - position)
+			throw MetadataFilter::Exception("Failed to parse moov children");
+
+		if (atom_type == "meta" || atom_type == "udta") {
+			std::memcpy(moov + position + 4, "free", 4);
+			std::memset(moov + position + 8, 0, atom_size - 8);
+		}
+
+		position += atom_size;
+	}
 }
 
 //------------------------------------------------------------------------------
 bool Mp4MetadataFilter::SupportsInMemoryProcessing() const
 {
-    return true;
+	return true;
 }

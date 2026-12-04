@@ -1,6 +1,7 @@
 #include "MetadataFilterFactory.hpp"
 
 #include <algorithm>
+#include <cstring>
 
 #include "Config.hpp"
 #include "ExivMetadataFilter.hpp"
@@ -13,132 +14,149 @@
 #include "PdfMetadataFilter.hpp"
 #include "RuntimeMetadataFilter.hpp"
 
-class FilterRegistry
-{
+class FilterRegistry {
 public:
-    void RegisterFilter(
-        libecap::shared_ptr<ExifAdapter::MetadataFilter> filter)
-        {
-            filters.emplace_back(filter);
-        }
+	void RegisterFilter(libecap::shared_ptr<ExifAdapter::MetadataFilter> filter)
+	{
+		filters.emplace_back(filter);
+	}
 
-    const ExifAdapter::MetadataFilterFactory::MetadataFilterList& GetFilters()
-        {
-            return filters;
-        }
-
+	const ExifAdapter::MetadataFilterFactory::MetadataFilterList& GetFilters()
+	{
+		return filters;
+	}
 private:
-    ExifAdapter::MetadataFilterFactory::MetadataFilterList filters;
+	ExifAdapter::MetadataFilterFactory::MetadataFilterList filters;
 };
 
-static FilterRegistry* filter_registry = nullptr;
-
-static FilterRegistry* GetFilterRegistry()
+static FilterRegistry& GetFilterRegistry()
 {
-    if (!filter_registry)
-    {
-        filter_registry = new FilterRegistry();
+	static FilterRegistry registry;
 
-        const std::vector<std::string>& excluded_types =
-            ExifAdapter::Config::GetConfig()->GetExcludedTypes();
-        libecap::shared_ptr<ExifAdapter::MetadataFilter> filter;
+	static const bool initialized = [&registry]() {
+		const auto& excluded_types =
+			ExifAdapter::Config::GetConfig()->GetExcludedTypes();
 
-#define REGISTER_FILTER(name)                                       \
-        filter.reset(new name());                                   \
-        if (filter->DisableMimeTypes(excluded_types) != 0)          \
-        {                                                           \
-            ExifAdapter::Log(libecap::flXaction | libecap::ilDebug) \
-                << "registered " << #name;                          \
-            filter_registry->RegisterFilter(filter);                \
-        }
+		const auto register_filter = [&excluded_types, &registry](
+			libecap::shared_ptr<ExifAdapter::MetadataFilter> filter,
+			const char* name) {
+			if (filter->DisableMimeTypes(excluded_types) != 0) {
+				ExifAdapter::Log(libecap::flXaction | libecap::ilDebug)
+					<< "registered " << name;
+				registry.RegisterFilter(filter);
+			}
+		};
 
-        REGISTER_FILTER(ExifAdapter::ExivMetadataFilter);
-        REGISTER_FILTER(ExifAdapter::Mp4MetadataFilter);
-        REGISTER_FILTER(ExifAdapter::Mp3MetadataFilter);
-        REGISTER_FILTER(ExifAdapter::OggVorbisMetadataFilter);
-        REGISTER_FILTER(ExifAdapter::PdfMetadataFilter);
-        REGISTER_FILTER(ExifAdapter::OdfMetadataFilter);
-        REGISTER_FILTER(ExifAdapter::OpenXmlMetadataFilter);
-    }
+		register_filter(
+			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+				new ExifAdapter::ExivMetadataFilter()),
+			"ExifAdapter::ExivMetadataFilter");
 
-    return filter_registry;
+		register_filter(
+			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+				new ExifAdapter::Mp4MetadataFilter()),
+			"ExifAdapter::Mp4MetadataFilter");
+
+		register_filter(
+			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+				new ExifAdapter::Mp3MetadataFilter()),
+			"ExifAdapter::Mp3MetadataFilter");
+
+		register_filter(
+			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+				new ExifAdapter::OggVorbisMetadataFilter()),
+			"ExifAdapter::OggVorbisMetadataFilter");
+
+		register_filter(
+			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+				new ExifAdapter::PdfMetadataFilter()),
+			"ExifAdapter::PdfMetadataFilter");
+
+		register_filter(
+			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+				new ExifAdapter::OdfMetadataFilter()),
+			"ExifAdapter::OdfMetadataFilter");
+
+		register_filter(
+			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+				new ExifAdapter::OpenXmlMetadataFilter()),
+			"ExifAdapter::OpenXmlMetadataFilter");
+
+		return true;
+	}();
+
+	static_cast<void>(initialized);
+	return registry;
 }
 
 static bool IsMimeTypeExcluded(const std::string& type)
 {
-    const std::vector<std::string>& excluded_types = ExifAdapter::Config::GetConfig()->GetExcludedTypes();
-    if (std::find(excluded_types.begin(), excluded_types.end(), type) == excluded_types.end())
-        return false;
+	const std::vector<std::string>& excluded_types = ExifAdapter::Config::GetConfig()->GetExcludedTypes();
+	if (std::find(excluded_types.begin(), excluded_types.end(), type) == excluded_types.end())
+		return false;
 
-    return true;
+	return true;
 }
 
 using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
 libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(
-    const std::string& mime_type)
+	const std::string& mime_type)
 {
-    if (mime_type.find("application/octet-stream") == 0)
-    {
-        if (IsMimeTypeExcluded("application/octet-stream"))
-            return libecap::shared_ptr<MetadataFilter>();
+	static const char octet_stream[] = "application/octet-stream";
 
-        Log(libecap::flXaction | libecap::ilDebug)
-            << "creating runtime metadata filter for "
-            << "application/octet-stream mime type";
-        libecap::shared_ptr<MetadataFilter> filter(
-            new RuntimeMetadataFilter());
-        return filter;
-    }
+	if (mime_type.compare(0, sizeof(octet_stream) - 1, octet_stream) == 0) {
+		if (IsMimeTypeExcluded(octet_stream))
+			return libecap::shared_ptr<MetadataFilter>();
 
-    const MetadataFilterList& filters = GetFilterRegistry()->GetFilters();
-    for (MetadataFilterList::const_iterator it = filters.begin();
-         it != filters.end();
-         ++it)
-    {
-        libecap::shared_ptr<MetadataFilter> filter = *it;
-        if (filter->IsMimeTypeSupported(mime_type))
-            return filter;
-    }
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "creating runtime metadata filter for "
+			<< octet_stream << " mime type";
 
-    return libecap::shared_ptr<MetadataFilter>();
+		return libecap::shared_ptr<MetadataFilter>(
+			new RuntimeMetadataFilter());
+	}
+
+	const auto& filters = GetFilterRegistry().GetFilters();
+
+	for (const auto& filter : filters) {
+		if (filter->IsMimeTypeSupported(mime_type))
+			return filter;
+	}
+
+	return libecap::shared_ptr<MetadataFilter>();
 }
 
 //------------------------------------------------------------------------------
 bool MetadataFilterFactory::IsMimeTypeSupported(
-    const std::string& mime_type)
+	const std::string& mime_type)
 {
-    if (mime_type.find("multipart/form-data") == 0)
-    {
-        if (IsMimeTypeExcluded("multipart/form-data"))
-            return false;
+	static constexpr const char* multipart_form_data =
+		"multipart/form-data";
+	static constexpr const char* octet_stream =
+		"application/octet-stream";
 
-        return true;
-    }
-    else if (mime_type.find("application/octet-stream") == 0)
-    {
-        if (IsMimeTypeExcluded("multipart/form-data"))
-            return false;
+	if (mime_type.compare(0, std::strlen(multipart_form_data),
+			multipart_form_data) == 0)
+		return !IsMimeTypeExcluded(multipart_form_data);
 
-        return true;
-    }
+	if (mime_type.compare(0, std::strlen(octet_stream),
+			octet_stream) == 0)
+		return !IsMimeTypeExcluded(multipart_form_data);
 
-    const MetadataFilterList& filters = GetFilterRegistry()->GetFilters();
-    for (MetadataFilterList::const_iterator it = filters.begin();
-         it != filters.end();
-         ++it)
-    {
-        libecap::shared_ptr<MetadataFilter> filter = *it;
-        if (filter->IsMimeTypeSupported(mime_type))
-            return true;
-    }
+	const auto& filters = GetFilterRegistry().GetFilters();
 
-    return false;
+	for (const auto& filter : filters) {
+		if (filter->IsMimeTypeSupported(mime_type))
+			return true;
+	}
+
+	return false;
 }
 
 //------------------------------------------------------------------------------
 const MetadataFilterFactory::MetadataFilterList& MetadataFilterFactory::GetFilters()
 {
-    return GetFilterRegistry()->GetFilters();
+	return GetFilterRegistry().GetFilters();
 }

@@ -7,15 +7,13 @@ using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
 Log::Log(const libecap::LogVerbosity& verbosity)
-    : debug_stream(libecap::MyHost().openDebug(verbosity))
+	: debug_stream(libecap::MyHost().openDebug(verbosity))
 {
-    if (debug_stream)
-        *debug_stream << "EXIF-eCAP: ";
+	if (debug_stream) *debug_stream << "EXIF-eCAP: ";
 }
 
 //------------------------------------------------------------------------------
 Log::~Log()
 {
-    if (debug_stream)
-        libecap::MyHost().closeDebug(debug_stream);
+	if (debug_stream) libecap::MyHost().closeDebug(debug_stream);
 }

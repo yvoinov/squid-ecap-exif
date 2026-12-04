@@ -7,17 +7,18 @@
 
 m4_define([VERSION_MAJOR],[0])
 m4_define([VERSION_MINOR],[5])
-m4_define([VERSION_MICRO],[4])
+m4_define([VERSION_MICRO],[5])
 AC_INIT(squid-ecap-exif, m4_defn([VERSION_MAJOR]).m4_defn([VERSION_MINOR]).m4_defn([VERSION_MICRO]), [], squid-ecap-exif)
 
-AC_DEFINE([ECAP_SERVICE_NAME], ["ecap://www.thecacheworks.com/exif-filter"], [service name])
+AC_DEFINE([ECAP_SERVICE_NAME], ["ecap://www.thecacheworks.com/ecap-exif-filter"], [service name])
 
 LIBADAPTER_CURRENT=5
-LIBADAPTER_REVISION=4
+LIBADAPTER_REVISION=5
 LIBADAPTER_AGE=0
 
 # 0.5.3 had 5:3:0
 # 0.5.4 had 5:4:0
+# 0.5.5 had 5:5:0
 
 #   Current  -- the number of the binary API that we're implementing
 #   Revision -- which iteration of the implementation of the binary
@@ -65,6 +66,7 @@ AC_PROG_CPP
 AC_PROG_INSTALL
 AC_PROG_LN_S
 AC_PROG_MAKE_SET
+AX_COMPILER_VENDOR
 
 AC_PROG_GREP
 if test "x$ac_cv_path_GREP" = "xno"; then
@@ -88,6 +90,19 @@ user_opt=`echo "$PRESET_CXXFLAGS" | $GREP -o -E "\\-O"`
 if test "x$user_opt" = "x"; then
   dnl Set default optimization level
   CXXFLAGS="$CXXFLAGS -O3"
+fi
+
+dnl Check LTO
+if test "$ax_cv_cxx_compiler_vendor" = "clang"; then
+    dnl Check ThinLTO (clang)
+    AX_CHECK_COMPILE_FLAG([-flto], [CXXFLAGS="$CXXFLAGS -flto=thin"; ac_cv_lto_supported=yes], [ac_cv_lto_supported=no], [])
+elif test "$ax_cv_cxx_compiler_vendor" = "gnu"; then
+    dnl Check LTO (GCC)
+    AX_CHECK_COMPILE_FLAG([-flto], [CXXFLAGS="$CXXFLAGS -flto"; ac_cv_lto_supported=yes], [ac_cv_lto_supported=no], [])
+fi
+
+if test "x$ac_cv_lto_supported" = "xno"; then
+  AC_MSG_NOTICE([LTO/Link optimization not supported])
 fi
 
 # Checks for libraries
@@ -118,6 +133,10 @@ AC_CHECK_LIB([podofo], [main],
 
 # Checks for header files
 AC_CHECK_HEADERS([libecap/adapter/service.h])
+
+AC_CHECK_HEADER([fcntl.h], [], [AC_MSG_ERROR([Require fcntl.h to build])])
+AC_CHECK_HEADER([sys/mman.h], [], [AC_MSG_ERROR([Require sys/mman.h to build])])
+AC_CHECK_HEADER([sys/stat.h], [], [AC_MSG_ERROR([Require sys/stat.h to build])])
 
 AC_PATH_TOOL(PKG_CONFIG, pkg-config)
 

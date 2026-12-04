@@ -35,3 +35,7 @@
 ==========
 * IMPROVEMENT: configure.ac.
 * FIX: Typo in configure.ac.
+
+12-05-2026
+==========
+* IMPROVEMENT: Refactoring, code cleanup, some minor fixes.

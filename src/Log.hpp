@@ -4,29 +4,25 @@
 #include <iostream>
 #include <libecap/common/log.h>
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class Log
-{
+class Log {
 public:
-    Log(const libecap::LogVerbosity& verbosity);
-    ~Log();
+	Log(const libecap::LogVerbosity& verbosity);
+	~Log();
 
-    template <class T>
-    const Log& operator <<(const T &msg) const
-        {
-            if (debug_stream)
-                *debug_stream  << msg;
+	template <class T>
+	const Log& operator <<(const T &msg) const
+	{
+		if (debug_stream) *debug_stream  << msg;
 
-            return *this;
-        }
-
+		return *this;
+	}
 private:
-    Log(const Log&);
-    Log &operator=(const Log&);
+	Log(const Log&);
+	Log &operator=(const Log&);
 
-    std::ostream *debug_stream;
+	std::ostream *debug_stream;
 };
 
 }

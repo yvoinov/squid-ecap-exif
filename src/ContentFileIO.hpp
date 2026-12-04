@@ -1,40 +1,37 @@
-#ifndef __CONTENT_FILE_IO_HPP__
-#define __CONTENT_FILE_IO_HPP__
+#ifndef EXIF_ADAPTER_CONTENT_FILE_IO_HPP
+#define EXIF_ADAPTER_CONTENT_FILE_IO_HPP
+
+#include <string>
 
 #include "ContentIO.hpp"
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class ContentFileIO
-    : public ContentIO
-{
+class ContentFileIO : public ContentIO {
 public:
-    static libecap::shared_ptr<ContentFileIO> FromTemporaryFile();
+	static libecap::shared_ptr<ContentFileIO> FromTemporaryFile();
 
-    ~ContentFileIO();
+	~ContentFileIO() override;
 
-    libecap::size_type Write(const libecap::Area& data);
-    void Shift(libecap::size_type bytes);
-    void ResetOffset();
-    libecap::Area Read(
-        libecap::size_type offset,
-        libecap::size_type size);
-    void ApplyFilter(libecap::shared_ptr<MetadataFilter> filter);
-    uint64_t GetLength() const;
+	libecap::size_type Write(const libecap::Area& data) override;
+	void Shift(libecap::size_type bytes) override;
+	void ResetOffset() override;
+	libecap::Area Read(
+		libecap::size_type offset,
+		libecap::size_type size) override;
+	void ApplyFilter(libecap::shared_ptr<MetadataFilter> filter) override;
+	std::uint64_t GetLength() const override;
 
 private:
-    ContentFileIO(
-        int fd,
-        const std::string& filename);
+	ContentFileIO(int fd, const std::string& filename);
 
-    void OpenFile();
-    void CloseFile();
-    void RemoveFile();
+	void OpenFile();
+	void CloseFile();
+	void RemoveFile();
 
-    int fd;
-    int offset;
-    std::string filename;
+	int fd;
+	libecap::size_type offset;
+	std::string filename;
 };
 
 }

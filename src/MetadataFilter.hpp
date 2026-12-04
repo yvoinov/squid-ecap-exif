@@ -2,59 +2,47 @@
 #define __METADATA_FILTER_HPP__
 
 #include <stdexcept>
-#include <stdint.h>
+#include <cstdint>
 #include <string>
 #include <vector>
 
-namespace ExifAdapter
-{
+namespace ExifAdapter {
 
-class MetadataFilter
-{
+class MetadataFilter {
 public:
-    class Exception
-        : public std::exception
-    {
-    public:
-        Exception(const std::string& msg)
-            : msg(msg)
-            {
-            }
-        virtual ~Exception() throw() {};
+	class Exception : public std::exception {
+	public:
+		Exception(const std::string& msg) : msg(msg) {}
+		virtual ~Exception() throw() {};
 
-        const char* what() const throw()
-            {
-                return msg.c_str();
-            }
-    private:
-        std::string msg;
-    };
+		const char* what() const throw()
+		{
+			return msg.c_str();
+		}
+	private:
+		std::string msg;
+	};
 
-    virtual ~MetadataFilter() {};
+	virtual ~MetadataFilter() {};
 
-    // throws Exception
-    virtual void ProcessFile(const std::string& path) = 0;
+	// throws Exception
+	virtual void ProcessFile(const std::string& path) = 0;
 
-    // can realloc buffer
-    // throws Exception
-    virtual void ProcessMemory(
-        uint8_t** buffer,
-        int* size) = 0;
+	// can realloc buffer
+	// throws Exception
+	virtual void ProcessMemory(std::uint8_t** buffer, int* size) = 0;
 
-    virtual bool IsMimeTypeSupported(const std::string& mime_type) const;
+	virtual bool IsMimeTypeSupported(const std::string& mime_type) const;
 
-    // returns number of enabled types
-    unsigned DisableMimeTypes(const std::vector<std::string>& mime_types);
+	// returns number of enabled types
+	std::size_t DisableMimeTypes(const std::vector<std::string>& mime_types);
 
-    virtual bool CanProcess(const std::string& path) const = 0;
-    virtual bool CanProcess(
-        uint8_t* buffer,
-        int size) const = 0;
+	virtual bool CanProcess(const std::string& path) const = 0;
+	virtual bool CanProcess(std::uint8_t* buffer, int size) const = 0;
 
-    virtual bool SupportsInMemoryProcessing() const = 0;
-
+	virtual bool SupportsInMemoryProcessing() const = 0;
 protected:
-    std::vector<std::string> mime_types;
+	std::vector<std::string> mime_types;
 };
 
 }

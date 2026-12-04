@@ -13,9 +13,9 @@ using namespace ExifAdapter;
 //------------------------------------------------------------------------------
 OpenXmlMetadataFilter::OpenXmlMetadataFilter()
 {
-    mime_types.push_back("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    mime_types.push_back("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    mime_types.push_back("application/vnd.openxmlformats-officedocument.presentationml.presentation");
+	mime_types.push_back("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+	mime_types.push_back("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+	mime_types.push_back("application/vnd.openxmlformats-officedocument.presentationml.presentation");
 }
 
 //------------------------------------------------------------------------------
@@ -26,105 +26,99 @@ OpenXmlMetadataFilter::~OpenXmlMetadataFilter()
 //------------------------------------------------------------------------------
 void OpenXmlMetadataFilter::ProcessFile(const std::string& path)
 {
-    Log(libecap::flXaction | libecap::ilDebug) << "applying filter to openxml file";
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "applying filter to openxml file";
 
-    struct zip* archive = zip_open(path.c_str(), ZIP_CHECKCONS, NULL);
-    if (!archive)
-        throw MetadataFilter::Exception("Failed to open zip file");
+	zip_t* archive = zip_open(path.c_str(), ZIP_CHECKCONS, nullptr);
+	if (!archive) throw MetadataFilter::Exception("Failed to open zip file");
 
-    if (!CanProcess(archive))
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception("Not a openxml file");
-    }
+	try {
+		if (!CanProcess(archive))
+			throw MetadataFilter::Exception("Not a openxml file");
 
-    int core_xml_index = zip_name_locate(
-        archive,
-        "docProps/core.xml",
-        ZIP_FL_NOCASE);
-    if (core_xml_index == -1)
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception("Failed to locate core.xml");
-    }
+		const zip_int64_t core_xml_index = zip_name_locate(
+			archive,
+			"docProps/core.xml",
+			ZIP_FL_NOCASE);
 
-    struct zip_source *core_xml_source = zip_source_buffer(
-        archive,
-        core_xml_data,
-        strlen(core_xml_data),
-        0);
-    if (!core_xml_source)
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception(
-            "Failed to create new core.xml source");
-    }
+		if (core_xml_index < 0)
+			throw MetadataFilter::Exception("Failed to locate core.xml");
 
-    if (zip_replace(
-            archive,
-            core_xml_index,
-            core_xml_source) == -1)
-    {
-        zip_close(archive);
-        throw MetadataFilter::Exception(
-            "Failed to replace core.xml file");
-    }
+		zip_source_t* core_xml_source = zip_source_buffer(
+			archive,
+			core_xml_data,
+			std::strlen(core_xml_data),
+			0);
 
-    if (zip_close(archive) == -1)
-    {
-        throw MetadataFilter::Exception(
-            "Failed to write changes");
-    }
+		if (!core_xml_source)
+			throw MetadataFilter::Exception(
+				"Failed to create new core.xml source");
+
+		if (zip_file_replace(
+				archive,
+				static_cast<zip_uint64_t>(core_xml_index),
+				core_xml_source,
+				0) < 0) {
+			zip_source_free(core_xml_source);
+			throw MetadataFilter::Exception(
+				"Failed to replace core.xml file");
+		}
+
+		if (zip_close(archive) < 0)
+			throw MetadataFilter::Exception("Failed to write changes");
+
+		archive = nullptr;
+	} catch (...) {
+		if (archive) zip_discard(archive);
+		throw;
+	}
 }
 
 //------------------------------------------------------------------------------
-void OpenXmlMetadataFilter::ProcessMemory(
-    uint8_t** buffer,
-    int* size)
+void OpenXmlMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
 {
-    (void) buffer;
-    (void) size;
-    throw MetadataFilter::Exception("filter can't process in memory");
+	static_cast<void>(buffer);
+	static_cast<void>(size);
+	throw MetadataFilter::Exception("filter can't process in memory");
 }
 
 //------------------------------------------------------------------------------
 bool OpenXmlMetadataFilter::CanProcess(const std::string& path) const
 {
-    struct zip* archive = zip_open(path.c_str(), 0, NULL);
-    if (!archive)
-        return false;
+	zip_t* archive = zip_open(path.c_str(), 0, nullptr);
+	if (!archive)
+		return false;
 
-    bool can_process = CanProcess(archive);
+	const bool can_process = CanProcess(archive);
 
-    zip_close(archive);
+	zip_discard(archive);
 
-    return can_process;
+	return can_process;
 }
 
 //------------------------------------------------------------------------------
-bool OpenXmlMetadataFilter::CanProcess(
-    uint8_t* buffer,
-    int size) const
+bool OpenXmlMetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
 {
-    (void) buffer;
-    (void) size;
-    return false;
+	static_cast<void>(buffer);
+	static_cast<void>(size);
+	return false;
 }
 
 //------------------------------------------------------------------------------
 bool OpenXmlMetadataFilter::SupportsInMemoryProcessing() const
 {
-    return false;
+	return false;
 }
 
 //------------------------------------------------------------------------------
-bool OpenXmlMetadataFilter::CanProcess(struct zip* archive) const
+bool OpenXmlMetadataFilter::CanProcess(zip_t* archive) const
 {
-    if (zip_name_locate(archive, "[Content_Types].xml", ZIP_FL_NOCASE)  == -1)
-        return false;
-
-    if (zip_name_locate(archive, "docProps/core.xml", ZIP_FL_NOCASE) == -1)
-        return false;
-
-    return true;
+	return zip_name_locate(
+		archive,
+		"[Content_Types].xml",
+		ZIP_FL_NOCASE) >= 0 &&
+		zip_name_locate(
+			archive,
+			"docProps/core.xml",
+			ZIP_FL_NOCASE) >= 0;
 }

@@ -1,6 +1,7 @@
 #include "MultipartContentIO.hpp"
 
 #include <stdexcept>
+#include <limits>
 
 #include <libecap/common/errors.h>
 
@@ -14,47 +15,40 @@ static const std::string TRAILER("--\r\n");
 using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
-class MultipartContentIO::FormData
-{
+class MultipartContentIO::FormData {
 public:
-    FormData(
-        const std::string& headers,
-        libecap::shared_ptr<ContentIO> content,
-        libecap::shared_ptr<MetadataFilter> filter)
-        : headers(headers)
-        , content(content)
-        , filter(filter)
-        {}
+	FormData(
+		const std::string& headers,
+		libecap::shared_ptr<ContentIO> content,
+		libecap::shared_ptr<MetadataFilter> filter)
+		: headers(headers), content(content), filter(filter) {}
 
-    libecap::size_type GetLength()
-        {
-            return headers.length() + content->GetLength();
+	libecap::size_type GetLength()
+	{
+		return headers.length() + content->GetLength();
         }
 
-    const std::string headers;
-    libecap::shared_ptr<ContentIO> content;
-    libecap::shared_ptr<MetadataFilter> filter;
+	const std::string headers;
+	libecap::shared_ptr<ContentIO> content;
+	libecap::shared_ptr<MetadataFilter> filter;
 };
 
 //------------------------------------------------------------------------------
 MultipartContentIO::MultipartContentIO(
-    const std::string& content_type,
-    libecap::size_type content_length)
-    : parse_state(LOOK_FOR_BOUNDARY)
-    , content_length(content_length)
-    , offset(0)
+	const std::string& content_type,
+	libecap::size_type content_length)
+	: parse_state(LOOK_FOR_BOUNDARY), content_length(content_length), offset(0)
 {
-    const std::string boundary_key = "boundary=";
-    size_t pos = content_type.find(boundary_key);
-    if (pos == std::string::npos)
-    {
-        std::string msg = "boundary not found";
-        Log(libecap::flXaction | libecap::ilNormal) << msg;
-        throw libecap::TextException(msg);
-    }
-    pos += boundary_key.length();
+	const std::string boundary_key = "boundary=";
+	std::size_t pos = content_type.find(boundary_key);
+	if (pos == std::string::npos) {
+		std::string msg = "boundary not found";
+		Log(libecap::flXaction | libecap::ilNormal) << msg;
+		throw libecap::TextException(msg);
+	}
+	pos += boundary_key.length();
 
-    boundary = std::string("--") + content_type.substr(pos);
+	boundary = std::string("--") + content_type.substr(pos);
 }
 
 //------------------------------------------------------------------------------
@@ -65,297 +59,255 @@ MultipartContentIO::~MultipartContentIO()
 //------------------------------------------------------------------------------
 libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 {
-    // Log(libecap::flXaction | libecap::ilDebug) << "write multipart data";
+	bool repeat = false;
+	libecap::size_type processed = 0;
 
-    bool repeat = false;
-    libecap::size_type processed = 0;
+	do {
+		repeat = false;         	
 
-    do
-    {
-        repeat = false;
-        // Log(libecap::flXaction | libecap::ilDebug)
-        //     << " processed: " << processed;
-        switch (parse_state)
-        {
-        case LOOK_FOR_BOUNDARY:
-        {
-            // Log(libecap::flXaction | libecap::ilDebug)
-            //     << " look for boundary";
-            int boundary_pos =
-                FindString(data.start + processed,
-                           data.size - processed,
-                           boundary);
-            if (boundary_pos >= 0)
-            {
-                // Log(libecap::flXaction | libecap::ilDebug)
-                //     << "  boundary_pos: " << boundary_pos;
+		switch (parse_state) {
+			case LOOK_FOR_BOUNDARY:
+				{
+					int boundary_pos =
+						FindString(data.start + processed,
+						data.size - processed,
+						boundary);
+					if (boundary_pos >= 0) {
+						processed += boundary_pos + boundary.size() + 2;
+						parse_state = PARSE_HEADERS;
+						repeat = true;
+					}
+					break;
+			        }
+			case PARSE_HEADERS:
+				{
+					int crlfcrlf_pos =
+						FindString(data.start + processed,
+						data.size - processed,
+						CRLF + CRLF);
+					if (crlfcrlf_pos >= 0) {
+						ParseHeaders(data.start + processed,
+						crlfcrlf_pos + CRLF.size() * 2);
+						processed += crlfcrlf_pos + CRLF.size() * 2;
+						parse_state = PROCESS_DATA;
+						repeat = true;
+					}
+					break;
+				}
+			case PROCESS_DATA:
+				{
+					int boundary_pos =
+						FindString(data.start + processed,
+						data.size - processed,
+						boundary);
+					if (boundary_pos >= 0) {
+						AppendData(data.start + processed,
+						boundary_pos - CRLF.size());
+						processed += boundary_pos;
+						parse_state = LOOK_FOR_BOUNDARY;
+						repeat = true;
+					} else {
+						AppendData(data.start + processed,
+						data.size - processed);
+						processed = data.size;
+					}
+					break;
+	        		}
+		};
+	} while (repeat);
 
-                processed += boundary_pos + boundary.size() + 2;
-                parse_state = PARSE_HEADERS;
-                repeat = true;
-            }
-            break;
-        }
-        case PARSE_HEADERS:
-        {
-            // Log(libecap::flXaction | libecap::ilDebug)
-            //     << " parse headers";
-            int crlfcrlf_pos = FindString(
-                data.start + processed,
-                data.size - processed,
-                CRLF + CRLF);
-            if (crlfcrlf_pos >= 0)
-            {
-                // Log(libecap::flXaction | libecap::ilDebug)
-                //     << "  crlfcrlf_pos: " << crlfcrlf_pos;
-                ParseHeaders(
-                    data.start + processed,
-                    crlfcrlf_pos + CRLF.size() * 2);
-                processed += crlfcrlf_pos + CRLF.size() * 2;
-                parse_state = PROCESS_DATA;
-                repeat = true;
-            }
-            break;
-        }
-        case PROCESS_DATA:
-        {
-            // Log(libecap::flXaction | libecap::ilDebug)
-            //     << " process data";
-
-            int boundary_pos =
-                FindString(data.start + processed,
-                           data.size - processed,
-                           boundary);
-            if (boundary_pos >= 0)
-            {
-                // Log(libecap::flXaction | libecap::ilDebug)
-                //     << "  boundary_pos: " << boundary_pos;
-                AppendData(data.start + processed,
-                           boundary_pos - CRLF.size());
-                processed += boundary_pos;
-                parse_state = LOOK_FOR_BOUNDARY;
-                repeat = true;
-            }
-            else
-            {
-                // Log(libecap::flXaction | libecap::ilDebug)
-                //     << "  append data";
-                AppendData(data.start + processed,
-                           data.size - processed);
-                processed = data.size;
-            }
-            break;
-        }
-        };
-    }
-    while (repeat);
-
-    // Log(libecap::flXaction | libecap::ilDebug)
-    //     << " return processed: " << processed;
-
-    return processed;
+	return processed;
 }
 
 //------------------------------------------------------------------------------
 void MultipartContentIO::Shift(libecap::size_type bytes)
 {
-    offset += bytes;
+	offset += bytes;
 }
 
 //------------------------------------------------------------------------------
 void MultipartContentIO::ResetOffset()
 {
-    offset = 0;
+	offset = 0;
 
-    for (std::list<libecap::shared_ptr<FormData> >::const_iterator it =
-             fields.begin();
-         it != fields.end();
-         ++it)
-    {
-        libecap::shared_ptr<FormData> form_data = *it;
-        form_data->content->ResetOffset();
-    }
+	for (std::list<libecap::shared_ptr<FormData> >::const_iterator it =
+		fields.begin(); it != fields.end(); ++it) {
+		libecap::shared_ptr<FormData> form_data = *it;
+		form_data->content->ResetOffset();
+    	}
 }
 
 //------------------------------------------------------------------------------
 libecap::Area MultipartContentIO::Read(
-    libecap::size_type offset,
-    libecap::size_type size)
+	libecap::size_type offset,
+	libecap::size_type size)
 {
-    libecap::size_type real_offset = offset + this->offset;
+	if (size == 0 ||
+		offset > std::numeric_limits<libecap::size_type>::max() - this->offset)
+		return libecap::Area();
 
+	libecap::size_type real_offset = offset + this->offset;
+	libecap::Area result;
 
+	const auto read_string = [&real_offset, size, &result](
+		const std::string& str) {
+		if (real_offset >= str.size()) {
+			real_offset -= str.size();
+			return false;
+		}
 
-#define PROCESS_STRING(str)                         \
-    if (real_offset < str.size())                   \
-    {                                               \
-        libecap::size_type real_size =              \
-            std::min(                               \
-                size,                               \
-                str.size() - real_offset);          \
-        return libecap::Area::FromTempBuffer(       \
-            str.c_str() + real_offset,              \
-            real_size);                             \
-    }                                               \
-    else                                            \
-    {                                               \
-        real_offset -= str.size();                  \
-    }
+		const libecap::size_type real_size = std::min(
+			size,
+			static_cast<libecap::size_type>(str.size() - real_offset));
 
-    PROCESS_STRING(boundary);
+		result = libecap::Area::FromTempBuffer(
+			str.data() + real_offset,
+			real_size);
 
-    for (std::list<libecap::shared_ptr<FormData> >::const_iterator it =
-             fields.begin();
-         it != fields.end();
-         ++it)
-    {
-        libecap::shared_ptr<FormData> form_data = *it;
+		return true;
+	};
 
-        std::string headers_with_crlf = CRLF + form_data->headers;
-        PROCESS_STRING(headers_with_crlf);
+	if (read_string(boundary))
+		return result;
 
-        if (real_offset < form_data->content->GetLength())
-        {
-            return form_data->content->Read(real_offset, size);
-        }
-        else
-        {
-            real_offset -= form_data->content->GetLength();
-        }
+	const std::string boundary_with_crlf = CRLF + boundary;
 
-        std::string boundary_with_crlf = CRLF + boundary;
-        PROCESS_STRING(boundary_with_crlf);
-    }
+	for (const auto& form_data : fields) {
+		const std::string headers_with_crlf = CRLF + form_data->headers;
 
-    PROCESS_STRING(TRAILER);
+		if (read_string(headers_with_crlf))
+			return result;
 
-    return libecap::Area();
+		const libecap::size_type content_size =
+			form_data->content->GetLength();
+
+		if (real_offset < content_size)
+			return form_data->content->Read(real_offset, size);
+
+		real_offset -= content_size;
+
+		if (read_string(boundary_with_crlf))
+			return result;
+	}
+
+	if (read_string(TRAILER))
+		return result;
+
+	return libecap::Area();
 }
 
 //------------------------------------------------------------------------------
 void MultipartContentIO::ApplyFilter(
-    libecap::shared_ptr<MetadataFilter> filter)
+	libecap::shared_ptr<MetadataFilter> filter)
 {
-    (void) filter;
+	static_cast<void>(filter);
 
-    for (std::list<libecap::shared_ptr<FormData> >::const_iterator it =
-             fields.begin();
-         it != fields.end();
-         ++it)
-    {
-        libecap::shared_ptr<FormData> form_data = *it;
-        if (form_data->filter)
-        {
-            try
-            {
-                form_data->content->ApplyFilter(form_data->filter);
-            }
-            catch (MetadataFilter::Exception& e)
-            {
-                Log(libecap::flXaction | libecap::ilDebug)
-                    << "failed to apply filter " << e.what();
-            }
-        }
-    }
+	for (const auto& form_data : fields) {
+		if (!form_data->filter)	continue;
+
+		try {
+			form_data->content->ApplyFilter(form_data->filter);
+		} catch (const MetadataFilter::Exception& e) {
+			Log(libecap::flXaction | libecap::ilDebug)
+				<< "failed to apply filter " << e.what();
+		}
+	}
 }
 
 //------------------------------------------------------------------------------
-uint64_t MultipartContentIO::GetLength() const
+std::uint64_t MultipartContentIO::GetLength() const
 {
-    uint64_t length = 0;
-    for (std::list<libecap::shared_ptr<FormData> >::const_iterator it =
-             fields.begin();
-         it != fields.end();
-         ++it)
-    {
-        libecap::shared_ptr<FormData> form_data = *it;
-        length += boundary.size() + CRLF.size();
-        length += form_data->GetLength();
-        length += CRLF.size();
-    }
-    length += boundary.size() + TRAILER.size();
-    return length;
+	std::uint64_t length = 0;
+
+	for (const auto& form_data : fields) {
+		length += boundary.size() + CRLF.size();
+		length += form_data->GetLength();
+		length += CRLF.size();
+	}
+
+	length += boundary.size() + TRAILER.size();
+
+	return length;
 }
 
 //------------------------------------------------------------------------------
 int MultipartContentIO::FindString(
-    const char* start,
-    libecap::size_type size,
-    const std::string& to_find) const
+	const char* start,
+	libecap::size_type size,
+	const std::string& to_find) const
 {
-    if (size < to_find.size())
-        return -1;
+	if (to_find.empty() || size < to_find.size())
+		return -1;
 
-    for (unsigned i = 0; i < size - to_find.size(); ++i)
-    {
-        bool not_found = false;
-        for (unsigned j = 0; j < to_find.size(); ++j)
-        {
-            if (start[i + j] != to_find[j])
-            {
-                not_found = true;
-                break;
-            }
-        }
-        if (not_found == false)
-            return i;
-    }
+	for (std::size_t i = 0; i <= size - to_find.size(); ++i) {
+		std::size_t j = 0;
 
-    return -1;
+		while (j < to_find.size() && start[i + j] == to_find[j])
+			++j;
+
+		if (j == to_find.size()) {
+			if (i > static_cast<std::size_t>(
+				std::numeric_limits<int>::max()))
+				return -1;
+
+			return static_cast<int>(i);
+		}
+	}
+
+	return -1;
 }
 
 //------------------------------------------------------------------------------
 void MultipartContentIO::ParseHeaders(
-    const char* data,
-    libecap::size_type size)
+	const char* data,
+	libecap::size_type size)
 {
-    std::string headers(data, size);
-    std::string content_type = GetContentTypeFromHeaders(headers);
+	const std::string headers(data, size);
+	const std::string content_type = GetContentTypeFromHeaders(headers);
 
-    libecap::shared_ptr<MetadataFilter> filter =
-        MetadataFilterFactory::CreateFilter(content_type);
-    bool can_be_stored_in_memory = true;
+	auto filter = MetadataFilterFactory::CreateFilter(content_type);
+	const bool can_be_stored_in_memory =
+		!filter || filter->SupportsInMemoryProcessing();
 
-    if (filter)
-        can_be_stored_in_memory = filter->SupportsInMemoryProcessing();
-    else
-        Log(libecap::flXaction | libecap::ilDebug) << "can't create filter for type " << content_type;
+	if (!filter)
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "can't create filter for type " << content_type;
 
-    fields.emplace_back(
-        libecap::shared_ptr<FormData>(
-            new FormData(
-                headers,
-                ContentIOFactory::CreateContentIO(
-                    content_type,
-                    content_length,
-                    can_be_stored_in_memory),
-                filter)));
+	fields.emplace_back(
+		libecap::shared_ptr<FormData>(
+			new FormData(
+				headers,
+				ContentIOFactory::CreateContentIO(
+					content_type,
+					content_length,
+					can_be_stored_in_memory),
+				filter)));
 }
 
 //------------------------------------------------------------------------------
 void MultipartContentIO::AppendData(
-    const char* data,
-    libecap::size_type size)
+	const char* data,
+	libecap::size_type size)
 {
-    libecap::shared_ptr<FormData> formdata = fields.back();
-    formdata->content->Write(libecap::Area(data, size));
+	libecap::shared_ptr<FormData> formdata = fields.back();
+	formdata->content->Write(libecap::Area(data, size));
 }
 
 //------------------------------------------------------------------------------
 std::string MultipartContentIO::GetContentTypeFromHeaders(
-    const std::string& headers)
+	const std::string& headers)
 {
-    const std::string content_type_header("Content-Type: ");
+	static const std::string content_type_header = "Content-Type: ";
 
-    size_t header_pos = headers.find(content_type_header);
-    if (header_pos == std::string::npos)
-        return "";
+	const std::size_t header_pos = headers.find(content_type_header);
+	if (header_pos == std::string::npos)
+		return {};
 
-    header_pos += content_type_header.size();
+	const std::size_t value_pos = header_pos + content_type_header.size();
+	const std::size_t eol_pos = headers.find("\r\n", value_pos);
 
-    size_t eol_pos = headers.find("\r\n", header_pos);
-    if (eol_pos == std::string::npos)
-        return "";
+	if (eol_pos == std::string::npos)
+		return {};
 
-    return headers.substr(header_pos, eol_pos - header_pos);
+	return headers.substr(value_pos, eol_pos - value_pos);
 }
