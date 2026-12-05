@@ -1,4 +1,3 @@
-
 #include "Xaction.hpp"
 
 #include <algorithm>
@@ -165,7 +164,7 @@ void Xaction::process()
 //------------------------------------------------------------------------------
 void Xaction::resumeHost()
 {
-	if (!stopped.load() && hostx)
+	if (!stopped && hostx)
 		hostx->resume();
 }
 
@@ -233,7 +232,7 @@ void Xaction::stop()
 {
 	Log(libecap::flXaction | libecap::ilDebug) << "stop";
 
-	stopped.store(true);
+	stopped = true;
 	hostx = nullptr;
 
 #ifdef MEASURE_EXECUTION_TIME
@@ -275,7 +274,7 @@ void Xaction::stop()
 //------------------------------------------------------------------------------
 void Xaction::resume()
 {
-	if (stopped.load())
+	if (stopped)
 		return;
 
 	Must(hostx);
