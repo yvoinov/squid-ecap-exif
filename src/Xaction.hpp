@@ -1,7 +1,6 @@
 #ifndef __XACTION_HPP__
 #define __XACTION_HPP__
 
-#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -63,7 +62,7 @@ private:
 	libecap::shared_ptr<ContentIO> content;
 	libecap::shared_ptr<MetadataFilter> filter;
 
-	std::atomic<bool> stopped;
+	bool stopped;
 	std::mutex result_mutex;
 	bool processing_failed;
 	std::string filter_error;
