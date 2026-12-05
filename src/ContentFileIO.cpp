@@ -158,7 +158,7 @@ void ContentFileIO::ApplyFilter(
 	CloseFile();
 
 	try {
-		filter->ProcessFile(filename);
+		filter->ProcessFileThreadSafe(filename);
 	} catch (...) {
 		OpenFile();
 		throw;

@@ -20,6 +20,7 @@ public:
 	bool CanProcess(std::uint8_t* buffer, libecap::size_type size) const;
 
 	bool SupportsInMemoryProcessing() const;
+
 private:
 	bool CanProcess(struct zip* archive) const;
 };

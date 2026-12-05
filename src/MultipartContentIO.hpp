@@ -20,6 +20,7 @@ public:
 		libecap::size_type size);
 	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter);
 	std::uint64_t GetLength() const;
+
 private:
 	enum ParseState {
 		LOOK_FOR_BOUNDARY,

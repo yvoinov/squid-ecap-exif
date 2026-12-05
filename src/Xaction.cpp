@@ -2,6 +2,7 @@
 #include "Xaction.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -20,6 +21,7 @@
 #include "ContentIOFactory.hpp"
 #include "Log.hpp"
 #include "MetadataFilterFactory.hpp"
+#include "Service.hpp"
 
 using namespace ExifAdapter;
 
@@ -88,12 +90,16 @@ bool ParseContentLength(
 } // namespace
 
 //------------------------------------------------------------------------------
-Xaction::Xaction(libecap::host::Xaction* x)
-	: hostx(x)
+Xaction::Xaction(Service* aService, libecap::host::Xaction* x)
+	: service(aService)
+	, hostx(x)
 	, receivingVb(OpState::opUndecided)
 	, sendingAb(OpState::opUndecided)
 	, vb_offset(0)
 	, vb_at_end(false)
+	, stopped(false)
+	, processing_failed(false)
+	, content_length(0)
 #ifdef MEASURE_EXECUTION_TIME
 	, start_time(0)
 	, first_data_received_time(0)
@@ -105,13 +111,73 @@ Xaction::Xaction(libecap::host::Xaction* x)
 }
 
 //------------------------------------------------------------------------------
+void Xaction::setSelf(const libecap::shared_ptr<Xaction>& aSelf)
+{
+	self = aSelf;
+}
+
+//------------------------------------------------------------------------------
+// This method runs on a worker thread and must not call the eCAP host API.
+void Xaction::process()
+{
+	bool failed = false;
+	std::string error;
+	std::uint64_t length = 0;
+
+	try {
+		content->ApplyFilter(filter);
+	}
+	catch (const MetadataFilter::Exception& e) {
+		error = e.what();
+	}
+	catch (const std::exception& e) {
+		failed = true;
+		error = e.what();
+	}
+	catch (...) {
+		failed = true;
+		error = "unknown exception while processing content";
+	}
+
+	if (!failed) {
+		try {
+			length = content->GetLength();
+		}
+		catch (const std::exception& e) {
+			failed = true;
+			error = e.what();
+		}
+		catch (...) {
+			failed = true;
+			error = "unknown exception while getting processed content length";
+		}
+	}
+
+	std::lock_guard<std::mutex> lock(result_mutex);
+	processing_failed = failed;
+	filter_error.swap(error);
+	content_length = length;
+#ifdef MEASURE_EXECUTION_TIME
+	data_processed_time = GetCurrentTime();
+#endif
+}
+
+//------------------------------------------------------------------------------
+void Xaction::resumeHost()
+{
+	if (!stopped.load() && hostx)
+		hostx->resume();
+}
+
+//------------------------------------------------------------------------------
 Xaction::~Xaction()
 {
 	Log(libecap::flXaction | libecap::ilDebug) << "~Xaction";
 
 	if (libecap::host::Xaction* x = hostx) {
 		hostx = nullptr;
-		x->adaptationAborted();
+		if (!Log::IsWorkerThread())
+			x->adaptationAborted();
 	}
 }
 
@@ -167,13 +233,16 @@ void Xaction::stop()
 {
 	Log(libecap::flXaction | libecap::ilDebug) << "stop";
 
+	stopped.store(true);
 	hostx = nullptr;
-
-	content.reset();
-	filter.reset();
 
 #ifdef MEASURE_EXECUTION_TIME
 	const std::uint64_t stop_time = GetCurrentTime();
+	std::uint64_t processed_time = 0;
+	{
+		std::lock_guard<std::mutex> lock(result_mutex);
+		processed_time = data_processed_time;
+	}
 
 	const std::uint64_t first_data_time =
 		first_data_received_time != 0 ?
@@ -186,12 +255,12 @@ void Xaction::stop()
 
 	const std::uint64_t process_time =
 		all_data_received_time != 0 &&
-		data_processed_time != 0 ?
-			data_processed_time - all_data_received_time : 0;
+		processed_time != 0 ?
+			processed_time - all_data_received_time : 0;
 
 	const std::uint64_t send_time =
-		data_processed_time != 0 ?
-			stop_time - data_processed_time : 0;
+		processed_time != 0 ?
+			stop_time - processed_time : 0;
 
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "EXIF-eCAP: Xaction execution time: "
@@ -201,6 +270,49 @@ void Xaction::stop()
 		<< " data_processed_time: " << process_time
 		<< " send_data: " << send_time;
 #endif
+}
+
+//------------------------------------------------------------------------------
+void Xaction::resume()
+{
+	if (stopped.load())
+		return;
+
+	Must(hostx);
+
+	bool failed = false;
+	std::string error;
+	std::uint64_t length = 0;
+	{
+		std::lock_guard<std::mutex> lock(result_mutex);
+		failed = processing_failed;
+		error = filter_error;
+		length = content_length;
+	}
+
+	if (!error.empty())
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "metadata filter processing result: " << error;
+
+	if (failed) {
+		libecap::host::Xaction* x = hostx;
+		hostx = nullptr;
+		x->adaptationAborted();
+		return;
+	}
+
+	libecap::shared_ptr<libecap::Message> adapted =
+		hostx->virgin().clone();
+
+	Must(adapted != 0);
+
+	adapted->header().removeAny(libecap::headerContentLength);
+
+	const libecap::Header::Value length_value =
+		libecap::Area::FromTempString(std::to_string(length));
+
+	adapted->header().add(libecap::headerContentLength, length_value);
+	hostx->useAdapted(adapted);
 }
 
 //------------------------------------------------------------------------------
@@ -299,35 +411,8 @@ void Xaction::noteVbContentDone(bool at_end)
 		return;
 	}
 
-	try {
-		content->ApplyFilter(filter);
-	}
-	catch (const MetadataFilter::Exception& e) {
-		Log(libecap::flXaction | libecap::ilDebug)
-			<< "metadata filter failed to process data: "
-			<< e.what();
-	}
-
-#ifdef MEASURE_EXECUTION_TIME
-	data_processed_time = GetCurrentTime();
-#endif
-
-	libecap::shared_ptr<libecap::Message> adapted =
-		hostx->virgin().clone();
-
-	Must(adapted != 0);
-
-	adapted->header().removeAny(libecap::headerContentLength);
-
-	const std::uint64_t content_length = content->GetLength();
-
-	const libecap::Header::Value length =
-		libecap::Area::FromTempString(
-			std::to_string(content_length));
-
-	adapted->header().add(libecap::headerContentLength, length);
-
-	hostx->useAdapted(adapted);
+	if (!service->enqueue(self.lock()))
+		hostx->useVirgin();
 }
 
 //------------------------------------------------------------------------------

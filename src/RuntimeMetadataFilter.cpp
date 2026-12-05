@@ -21,10 +21,10 @@ void RuntimeMetadataFilter::ProcessFile(const std::string& path)
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
 	for (const auto& filter : filters) {
-		if (!filter->CanProcess(path))
+		if (!filter->CanProcessFileThreadSafe(path))
 			continue;
 
-		filter->ProcessFile(path);
+		filter->ProcessFileThreadSafe(path);
 		return;
 	}
 
@@ -38,10 +38,10 @@ void RuntimeMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_t
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
 	for (const auto& filter : filters) {
-		if (!filter->CanProcess(*buffer, *size))
+		if (!filter->CanProcessMemoryThreadSafe(*buffer, *size))
 			continue;
 
-		filter->ProcessMemory(buffer, size);
+		filter->ProcessMemoryThreadSafe(buffer, size);
 		return;
 	}
 
@@ -68,7 +68,7 @@ bool RuntimeMetadataFilter::CanProcess(const std::string& path) const
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
 	for (const auto& filter : filters) {
-		if (filter->CanProcess(path))
+		if (filter->CanProcessFileThreadSafe(path))
 			return true;
 	}
 
@@ -83,7 +83,7 @@ bool RuntimeMetadataFilter::CanProcess(
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
 	for (const auto& filter : filters) {
-		if (filter->CanProcess(buffer, size))
+		if (filter->CanProcessMemoryThreadSafe(buffer, size))
 			return true;
 	}
 

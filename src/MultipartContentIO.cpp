@@ -1,6 +1,5 @@
 #include "MultipartContentIO.hpp"
 
-#include <algorithm>
 #include <stdexcept>
 #include <limits>
 #include <utility>
@@ -115,16 +114,9 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 						parse_state = LOOK_FOR_BOUNDARY;
 						repeat = true;
 					} else {
-						const libecap::size_type remaining = data.size - processed;
-						const libecap::size_type keep = std::min(
-							remaining,
-							static_cast<libecap::size_type>(boundary.size() + CRLF.size() - 1));
-						const libecap::size_type safe_size = remaining - keep;
-
-						// Keep a possible split boundary and its preceding CRLF in the host buffer.
-						if (safe_size != 0)
-							AppendData(data.start + processed, safe_size);
-						processed += safe_size;
+						AppendData(data.start + processed,
+						data.size - processed);
+						processed = data.size;
 					}
 					break;
 	        		}

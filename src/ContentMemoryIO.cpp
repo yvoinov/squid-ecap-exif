@@ -88,7 +88,7 @@ void ContentMemoryIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& fil
 	if (!filter) return;
 
 	libecap::size_type size = this->written;
-	filter->ProcessMemory(&buffer, &size);
+	filter->ProcessMemoryThreadSafe(&buffer, &size);
 	this->written = size;
 }
 

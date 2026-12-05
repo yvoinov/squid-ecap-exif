@@ -33,8 +33,16 @@ Note: See README for more details.
     Files with size greater than limit will be stored in temporary
     disk storage, otherwise processing will be done in RAM.
 * `exclude_types`
-    List of semicolon seprated MIME types which shouldn't be
+    List of semicolon separated MIME types which shouldn't be
     handled by adapter.
+* `workers`
+    Number of worker threads used for metadata processing (1-64).
+    Defaults to the available hardware concurrency, or 1 if unavailable.
+
+Metadata processing runs asynchronously in a shared worker pool. The
+Squid/eCAP host thread receives and stores the complete request body, while
+file processing is performed by a worker. All eCAP host API calls remain on
+the host thread.
 
 ## Supported MIME types
 
@@ -82,7 +90,7 @@ Example configuration for stripping metadata from outgoing requests.
 
     ecap_enable on
     loadable_modules /usr/local/lib/ecap_adapter_exif.so
-    ecap_service eReqmod reqmod_precache bypass=off ecap://www.thecacheworks.com/ecap-exif-filter
+    ecap_service eReqmod reqmod_precache ecap://www.thecacheworks.com/ecap-exif-filter [workers=4]
 
     adaptation_service_set reqFilter eReqmod
     adaptation_access reqFilter allow all

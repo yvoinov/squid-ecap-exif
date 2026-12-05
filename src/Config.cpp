@@ -1,6 +1,7 @@
 #include "Config.hpp"
 
 #include <iostream>
+#include <limits>
 #include <vector>
 
 #include <libecap/common/area.h>
@@ -47,7 +48,7 @@ Config* Config::GetConfig()
 
 //------------------------------------------------------------------------------
 Config::Config() : tmp_filename_format(TMP_FILENAME_FORMAT),
-	memory_filesize_limit(MEMORY_FILESIZE_LIMIT) {}
+	memory_filesize_limit(MEMORY_FILESIZE_LIMIT), worker_count(0) {}
 
 //------------------------------------------------------------------------------
 void Config::visit(
@@ -60,6 +61,8 @@ void Config::visit(
 		SetTemporaryFilenameFormat(value);
 	else if (name == "memory_filesize_limit")
 		SetMemoryFilesizeLimit(value);
+	else if (name == "workers")
+		SetWorkerCount(value);
 	else if (name == "exclude_types") {
 		std::vector<std::string> types;
 		excluded_types = split(value, ';');
@@ -81,6 +84,12 @@ std::string Config::GetTemporaryFilenameFormat()
 std::uint64_t Config::GetMemoryFilesizeLimit()
 {
 	return memory_filesize_limit;
+}
+
+//------------------------------------------------------------------------------
+std::size_t Config::GetWorkerCount() const
+{
+	return worker_count;
 }
 
 //------------------------------------------------------------------------------
@@ -120,4 +129,30 @@ void Config::SetMemoryFilesizeLimit(const std::string& value)
 	}
 
 	memory_filesize_limit = limit;
+}
+
+//------------------------------------------------------------------------------
+void Config::SetWorkerCount(const std::string& value)
+{
+	if (value.empty())
+		throw libecap::TextException("EXIF-eCAP: invalid workers value");
+
+	std::size_t count = 0;
+
+	for (const char c : value) {
+		if (c < '0' || c > '9')
+			throw libecap::TextException("EXIF-eCAP: invalid workers value");
+
+		const std::size_t digit = static_cast<std::size_t>(c - '0');
+
+		if (count > (std::numeric_limits<std::size_t>::max() - digit) / 10)
+			throw libecap::TextException("EXIF-eCAP: invalid workers value");
+
+		count = count * 10 + digit;
+	}
+
+	if (count == 0 || count > 64)
+		throw libecap::TextException("EXIF-eCAP: workers must be between 1 and 64");
+
+	worker_count = count;
 }

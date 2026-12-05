@@ -18,6 +18,7 @@ public:
 	bool CanProcess(std::uint8_t* buffer, libecap::size_type size) const;
 
 	bool SupportsInMemoryProcessing() const;
+
 private:
 	bool IsFtypSupported(const char* atom) const;
 	void ProcessMoov(std::uint8_t* buffer, std::uint64_t size);

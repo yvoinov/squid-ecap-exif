@@ -22,6 +22,7 @@ public:
 		libecap::size_type size) const;
 
 	bool SupportsInMemoryProcessing() const;
+
 private:
 	bool IsImageTypeSupported(int type) const;
 };

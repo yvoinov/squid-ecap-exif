@@ -11,6 +11,7 @@ public:
 	~MemoryAreaDetails();
 
 	char* GetAreaStart();
+
 private:
 	char* start;
 };
