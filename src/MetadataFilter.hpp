@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include <libecap/common/area.h>
+
 namespace ExifAdapter {
 
 class MetadataFilter {
@@ -30,7 +32,7 @@ public:
 
 	// can realloc buffer
 	// throws Exception
-	virtual void ProcessMemory(std::uint8_t** buffer, int* size) = 0;
+	virtual void ProcessMemory(std::uint8_t** buffer, libecap::size_type* size) = 0;
 
 	virtual bool IsMimeTypeSupported(const std::string& mime_type) const;
 
@@ -38,7 +40,7 @@ public:
 	std::size_t DisableMimeTypes(const std::vector<std::string>& mime_types);
 
 	virtual bool CanProcess(const std::string& path) const = 0;
-	virtual bool CanProcess(std::uint8_t* buffer, int size) const = 0;
+	virtual bool CanProcess(std::uint8_t* buffer, libecap::size_type size) const = 0;
 
 	virtual bool SupportsInMemoryProcessing() const = 0;
 protected:

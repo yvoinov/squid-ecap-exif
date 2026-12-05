@@ -19,7 +19,7 @@ public:
 	libecap::Area Read(
 		libecap::size_type offset,
 		libecap::size_type size) override;
-	void ApplyFilter(libecap::shared_ptr<MetadataFilter> filter) override;
+	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter) override;
 	std::uint64_t GetLength() const override;
 
 private:

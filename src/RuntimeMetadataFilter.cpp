@@ -33,7 +33,7 @@ void RuntimeMetadataFilter::ProcessFile(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-void RuntimeMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
+void RuntimeMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
@@ -78,7 +78,7 @@ bool RuntimeMetadataFilter::CanProcess(const std::string& path) const
 //------------------------------------------------------------------------------
 bool RuntimeMetadataFilter::CanProcess(
 	std::uint8_t* buffer,
-	int size) const
+	libecap::size_type size) const
 {
 	const auto& filters = MetadataFilterFactory::GetFilters();
 

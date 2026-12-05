@@ -76,20 +76,24 @@ void PdfMetadataFilter::ProcessFile(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-void PdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
+void PdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "applying filter to pdf memory area";
 
 	if (buffer == nullptr || size == nullptr ||
-		*buffer == nullptr || *size <= 0)
+		*buffer == nullptr || *size == 0)
 		throw MetadataFilter::Exception("Invalid input buffer");
 
 	try {
 		PoDoFo::PdfMemDocument document;
 
 		const char* data = reinterpret_cast<const char*>(*buffer);
-		document.Load(data, *size);
+		if (*size > static_cast<libecap::size_type>(
+				std::numeric_limits<long>::max()))
+			throw std::runtime_error("PDF buffer is too large");
+
+		document.Load(data, static_cast<long>(*size));
 		StripMetadata(&document);
 
 		PoDoFo::PdfRefCountedBuffer pdf_buffer;
@@ -97,10 +101,6 @@ void PdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
 		document.Write(&output_device);
 
 		const std::size_t pdf_size = pdf_buffer.GetSize();
-
-		if (pdf_size > static_cast<std::size_t>(
-				std::numeric_limits<int>::max()))
-			throw std::runtime_error("PDF buffer is too large");
 
 		if (pdf_size > static_cast<std::size_t>(*size)) {
 			void* new_buffer = std::realloc(*buffer, pdf_size);
@@ -111,7 +111,7 @@ void PdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
 		}
 
 		std::memcpy(*buffer, pdf_buffer.GetBuffer(), pdf_size);
-		*size = static_cast<int>(pdf_size);
+		*size = static_cast<libecap::size_type>(pdf_size);
 	}
 	catch (const PoDoFo::PdfError& e) {
 		throw MetadataFilter::Exception(e.what());
@@ -131,12 +131,15 @@ bool PdfMetadataFilter::CanProcess(const std::string& path) const
 }
 
 //------------------------------------------------------------------------------
-bool PdfMetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
+bool PdfMetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
 	try {
 		PoDoFo::PdfMemDocument document;
-		const char* data = reinterpret_cast<char*>(buffer);
-		document.Load(data, size);
+		const char* data = reinterpret_cast<const char*>(buffer);
+		if (size > static_cast<libecap::size_type>(
+				std::numeric_limits<long>::max()))
+			return false;
+		document.Load(data, static_cast<long>(size));
 	} catch (PoDoFo::PdfError& e) {
 		return false;
 	}

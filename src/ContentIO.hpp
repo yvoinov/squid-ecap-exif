@@ -24,7 +24,7 @@ public:
 		libecap::size_type size) = 0;
 
 	// throws if failed to apply filter
-	virtual void ApplyFilter(libecap::shared_ptr<MetadataFilter> filter) = 0;
+	virtual void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter) = 0;
 
 	virtual std::uint64_t GetLength() const = 0;
 };

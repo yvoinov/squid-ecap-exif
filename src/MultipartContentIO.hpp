@@ -18,7 +18,7 @@ public:
 	libecap::Area Read(
 		libecap::size_type offset,
 		libecap::size_type size);
-	void ApplyFilter(libecap::shared_ptr<MetadataFilter> filter);
+	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter);
 	std::uint64_t GetLength() const;
 private:
 	enum ParseState {
@@ -29,7 +29,7 @@ private:
 
 	class FormData;
 
-	int FindString(
+	libecap::size_type FindString(
 		const char* start,
 		libecap::size_type size,
 		const std::string& to_find) const;
@@ -43,6 +43,7 @@ private:
 
 	ParseState parse_state;
 	std::string boundary;
+	std::string boundary_with_crlf;
 	libecap::size_type content_length;
 
 	std::list<libecap::shared_ptr<FormData> > fields;

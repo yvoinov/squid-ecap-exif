@@ -16,10 +16,9 @@ bool MetadataFilter::IsMimeTypeSupported(const std::string& mime_type) const
 //------------------------------------------------------------------------------
 std::size_t MetadataFilter::DisableMimeTypes(const std::vector<std::string>& mime_types_to_exclude)
 {
-	for (std::vector<std::string>::const_iterator it = mime_types_to_exclude.begin();
-		it != mime_types_to_exclude.end(); ++it) {
+	for (const auto& type : mime_types_to_exclude) {
 		mime_types.erase(
-			std::remove(mime_types.begin(), mime_types.end(), *it),
+			std::remove(mime_types.begin(), mime_types.end(), type),
 			mime_types.end());
 	}
 

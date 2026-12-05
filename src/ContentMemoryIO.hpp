@@ -16,7 +16,7 @@ public:
 	libecap::Area Read(
 		libecap::size_type offset,
 		libecap::size_type size);
-	void ApplyFilter(libecap::shared_ptr<MetadataFilter> filter);
+	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter);
 	std::uint64_t GetLength() const;
 private:
 	std::uint8_t* buffer;

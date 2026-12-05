@@ -14,12 +14,12 @@ public:
 
 	void ProcessMemory(
 		std::uint8_t** buffer,
-		int* size);
+		libecap::size_type* size);
 
 	bool CanProcess(const std::string& path) const;
 	bool CanProcess(
 		std::uint8_t* buffer,
-		int size) const;
+		libecap::size_type size) const;
 
 	bool SupportsInMemoryProcessing() const;
 private:

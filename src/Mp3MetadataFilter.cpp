@@ -40,7 +40,7 @@ void Mp3MetadataFilter::ProcessFile(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-void Mp3MetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
+void Mp3MetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
 	static_cast<void>(buffer);
 	static_cast<void>(size);
@@ -80,7 +80,7 @@ bool Mp3MetadataFilter::CanProcess(const std::string& path) const
 }
 
 //------------------------------------------------------------------------------
-bool Mp3MetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
+bool Mp3MetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
 	static_cast<void>(buffer);
 	static_cast<void>(size);

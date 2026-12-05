@@ -75,7 +75,7 @@ void OpenXmlMetadataFilter::ProcessFile(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-void OpenXmlMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
+void OpenXmlMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
 	static_cast<void>(buffer);
 	static_cast<void>(size);
@@ -97,7 +97,7 @@ bool OpenXmlMetadataFilter::CanProcess(const std::string& path) const
 }
 
 //------------------------------------------------------------------------------
-bool OpenXmlMetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
+bool OpenXmlMetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
 	static_cast<void>(buffer);
 	static_cast<void>(size);

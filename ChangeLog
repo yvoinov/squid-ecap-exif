@@ -39,3 +39,7 @@
 12-05-2026
 ==========
 * IMPROVEMENT: Refactoring, code cleanup, some minor fixes.
+* IMPROVEMENT: Unified size types around libecap::size_type across metadata filter interfaces and implementations.
+* IMPROVEMENT: Reduced unnecessary shared_ptr copies when passing filters and ContentIO.
+* FIX: Corrected bounds checks and size arithmetic in content processing, including MP4, PDF/Exiv, and file I/O.
+* FIX: Fixed multipart boundary handling across input chunks by retaining a possible partial boundary in the host buffer.

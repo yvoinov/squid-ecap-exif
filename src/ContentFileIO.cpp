@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <limits>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -123,6 +124,9 @@ libecap::Area ContentFileIO::Read(
 
 	Must(fd != -1);
 
+	if (offset > std::numeric_limits<libecap::size_type>::max() - this->offset)
+		return libecap::Area();
+
 	const libecap::size_type position = this->offset + offset;
 	Must(::lseek(fd, position, SEEK_SET) != -1);
 
@@ -146,7 +150,7 @@ libecap::Area ContentFileIO::Read(
 
 //------------------------------------------------------------------------------
 void ContentFileIO::ApplyFilter(
-	libecap::shared_ptr<MetadataFilter> filter)
+	const libecap::shared_ptr<MetadataFilter>& filter)
 {
 	if (!filter)
 		return;

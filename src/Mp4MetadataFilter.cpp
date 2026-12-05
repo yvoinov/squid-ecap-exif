@@ -185,9 +185,9 @@ void Mp4MetadataFilter::ProcessFile(const std::string& path) {
 }
 
 //------------------------------------------------------------------------------
-void Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
+void Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
-	if (*size <= 0)	throw MetadataFilter::Exception("Invalid buffer size");
+	if (*size == 0)	throw MetadataFilter::Exception("Invalid buffer size");
 
 	std::uint8_t* data = *buffer;
 	const std::uint64_t data_size = static_cast<std::uint64_t>(*size);
@@ -246,7 +246,7 @@ bool Mp4MetadataFilter::CanProcess(const std::string& path) const
 }
 
 //------------------------------------------------------------------------------
-bool Mp4MetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
+bool Mp4MetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
 	if (size < 12) return false;
 

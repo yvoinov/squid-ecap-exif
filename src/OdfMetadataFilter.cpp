@@ -78,7 +78,7 @@ void OdfMetadataFilter::ProcessFile(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-void OdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
+void OdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
 	static_cast<void>(buffer);
 	static_cast<void>(size);
@@ -100,7 +100,7 @@ bool OdfMetadataFilter::CanProcess(const std::string& path) const
 }
 
 //------------------------------------------------------------------------------
-bool OdfMetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
+bool OdfMetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
 	static_cast<void>(buffer);
 	static_cast<void>(size);

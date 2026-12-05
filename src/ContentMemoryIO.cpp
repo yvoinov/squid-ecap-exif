@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 
 #include <libecap/common/errors.h>
@@ -15,7 +16,7 @@ using namespace ExifAdapter;
 ContentMemoryIO::ContentMemoryIO(libecap::size_type expected_size)
 	: size(expected_size) , offset(0) , written(0)
 {
-	buffer = static_cast<uint8_t*>(std::malloc(expected_size));
+	buffer = static_cast<std::uint8_t*>(std::malloc(expected_size));
 	if (!buffer) throw libecap::TextException("Failed to allocate memory");
 	std::memset(buffer, 0, expected_size);
 }
@@ -29,12 +30,17 @@ ContentMemoryIO::~ContentMemoryIO()
 //------------------------------------------------------------------------------
 libecap::size_type ContentMemoryIO::Write(const libecap::Area& data)
 {
+	const libecap::size_type max_size =
+		std::numeric_limits<libecap::size_type>::max();
+	if (data.size > max_size - offset || data.size > max_size - written)
+		throw libecap::TextException("Invalid buffer size");
+
 	const libecap::size_type new_size = data.size + offset;
 	if (new_size > size) {
-	        std::uint8_t* buffer = static_cast<uint8_t*>(
-			std::realloc(this->buffer, new_size));
-		if (!buffer) throw libecap::TextException("Failed to allocate memory");
-		this->buffer = buffer;
+		std::uint8_t* new_buffer = static_cast<std::uint8_t*>(
+			std::realloc(buffer, new_size));
+		if (!new_buffer) throw libecap::TextException("Failed to allocate memory");
+		buffer = new_buffer;
 		size = new_size;
 	}
 
@@ -60,8 +66,10 @@ void ContentMemoryIO::ResetOffset()
 //------------------------------------------------------------------------------
 libecap::Area ContentMemoryIO::Read(libecap::size_type offset, libecap::size_type size)
 {
-	const libecap::size_type position = this->offset + offset;
+	if (offset > std::numeric_limits<libecap::size_type>::max() - this->offset)
+		return libecap::Area();
 
+	const libecap::size_type position = this->offset + offset;
 	if (position > this->written) return libecap::Area();
 
 	libecap::size_type correct_size =
@@ -75,11 +83,11 @@ libecap::Area ContentMemoryIO::Read(libecap::size_type offset, libecap::size_typ
 }
 
 //------------------------------------------------------------------------------
-void ContentMemoryIO::ApplyFilter(libecap::shared_ptr<MetadataFilter> filter)
+void ContentMemoryIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter)
 {
 	if (!filter) return;
 
-	int size = this->written; // because of data type
+	libecap::size_type size = this->written;
 	filter->ProcessMemory(&buffer, &size);
 	this->written = size;
 }

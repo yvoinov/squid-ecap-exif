@@ -2,6 +2,11 @@
 
 #include <exiv2/exiv2.hpp>
 
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <stdexcept>
+
 #include "Log.hpp"
 
 using namespace ExifAdapter;
@@ -44,11 +49,15 @@ void ExivMetadataFilter::ProcessFile(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-void ExivMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
+void ExivMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
 	try {
+		if (*size > static_cast<libecap::size_type>(
+				std::numeric_limits<long>::max()))
+			throw std::runtime_error("Image buffer is too large");
+
 		Exiv2::Image::AutoPtr image =
-			Exiv2::ImageFactory::open(*buffer, *size);
+			Exiv2::ImageFactory::open(*buffer, static_cast<long>(*size));
 		image->clearMetadata();
 		image->writeMetadata();
 
@@ -62,7 +71,7 @@ void ExivMetadataFilter::ProcessMemory(std::uint8_t** buffer, int* size)
 			if (!new_buffer) throw std::runtime_error("Failed to allocate memory");
 			*buffer = new_buffer;
 		}
-		*size = io.size();
+		*size = static_cast<libecap::size_type>(io.size());
 
 		std::memcpy(*buffer, io.mmap(), io.size());
 	} catch (Exiv2::AnyError& e) {
@@ -115,9 +124,15 @@ bool ExivMetadataFilter::IsImageTypeSupported(int type) const
 }
 
 //------------------------------------------------------------------------------
-bool ExivMetadataFilter::CanProcess(std::uint8_t* buffer, int size) const
+bool ExivMetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
-	int type = Exiv2::ImageFactory::getType(buffer, size);
+	if (size > static_cast<libecap::size_type>(
+			std::numeric_limits<long>::max()))
+		return false;
+
+	const int type = Exiv2::ImageFactory::getType(
+		buffer,
+		static_cast<long>(size));
 	return IsImageTypeSupported(type);
 }
 
