@@ -1,7 +1,6 @@
 
 #include "Service.hpp"
 
-#include <algorithm>
 #include <iostream>
 #include <system_error>
 
@@ -21,16 +20,15 @@ namespace {
 constexpr std::size_t c_max_worker_count = 64;
 constexpr long c_async_poll_interval_usec = 10000;
 
-std::size_t DefaultWorkerCount()
-{
-	const unsigned int count = std::thread::hardware_concurrency();
-	return count > 0 ? std::min<std::size_t>(count, c_max_worker_count) : 1;
+std::size_t defaultWorkerCount() {
+	const unsigned int thr_count = std::thread::hardware_concurrency();
+	return thr_count > 0 ? static_cast<std::size_t>(thr_count) : 1;
 }
 
 }
 
 Service::Service()
-	: worker_count(DefaultWorkerCount()), stopping(false), active_work(0) {}
+	: worker_count(defaultWorkerCount()), stopping(false), active_work(0) {}
 
 Service::~Service()
 {
