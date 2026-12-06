@@ -33,11 +33,11 @@ static FilterRegistry& GetFilterRegistry()
 {
 	static FilterRegistry registry;
 
-	static const bool initialized = [&registry]() {
+	static const bool initialized = []() {
 		const auto& excluded_types =
 			ExifAdapter::Config::GetConfig()->GetExcludedTypes();
 
-		const auto register_filter = [&excluded_types, &registry](
+		const auto register_filter = [&excluded_types](
 			libecap::shared_ptr<ExifAdapter::MetadataFilter> filter,
 			const char* name) {
 			if (filter->DisableMimeTypes(excluded_types) != 0) {
