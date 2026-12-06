@@ -1,4 +1,3 @@
-
 #include "Service.hpp"
 
 #include <iostream>
@@ -15,10 +14,11 @@
 
 using namespace ExifAdapter;
 
+constexpr std::size_t ExifAdapter::max_worker_count = 64;
+
 namespace {
 
-constexpr std::size_t c_max_worker_count = 64;
-constexpr long c_async_poll_interval_usec = 10000;
+constexpr long async_event_poll_interval_usec = 10000;
 
 std::size_t defaultWorkerCount() {
 	const unsigned int thr_count = std::thread::hardware_concurrency();
@@ -119,9 +119,9 @@ void Service::suspend(timeval &timeout)
 		active = !ready_queue.empty();
 	}
 
-	if (active && (timeout.tv_sec > 0 || timeout.tv_usec > c_async_poll_interval_usec)) {
+	if (active && (timeout.tv_sec > 0 || timeout.tv_usec > async_event_poll_interval_usec)) {
 		timeout.tv_sec = 0;
-		timeout.tv_usec = c_async_poll_interval_usec;
+		timeout.tv_usec = async_event_poll_interval_usec;
 	}
 }
 

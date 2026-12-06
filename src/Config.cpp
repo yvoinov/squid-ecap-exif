@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include <libecap/common/area.h>
@@ -13,7 +14,7 @@ using namespace ExifAdapter;
 static Config* config = nullptr;
 
 static const char* TMP_FILENAME_FORMAT = "/tmp/exif-ecap-XXXXXX";
-static uint64_t MEMORY_FILESIZE_LIMIT = 512 * 1024;
+static std::uint64_t MEMORY_FILESIZE_LIMIT = 512 * 1024;
 
 //------------------------------------------------------------------------------
 namespace {
@@ -151,8 +152,9 @@ void Config::SetWorkerCount(const std::string& value)
 		count = count * 10 + digit;
 	}
 
-	if (count == 0 || count > 64)
-		throw libecap::TextException("EXIF-eCAP: workers must be between 1 and 64");
+	if (count == 0 || count > max_worker_count)
+		throw libecap::TextException("EXIF-eCAP: workers must be between 1 and " +
+			std::to_string(max_worker_count));
 
 	worker_count = count;
 }

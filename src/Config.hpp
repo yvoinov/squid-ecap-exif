@@ -10,6 +10,8 @@
 
 namespace ExifAdapter {
 
+extern const std::size_t max_worker_count;
+
 class Config : public libecap::NamedValueVisitor {
 public:
 	static Config* GetConfig();
