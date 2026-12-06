@@ -20,9 +20,9 @@ struct PendingLogMessage {
 };
 
 // Worker threads must defer all host logging until the host event loop resumes.
-thread_local bool c_worker_thread = false;
-std::mutex c_pending_mutex;
-std::deque<PendingLogMessage> c_pending_messages;
+thread_local bool worker_thread = false;
+std::mutex pending_mutex;
+std::deque<PendingLogMessage> pending_messages;
 
 }
 
@@ -30,7 +30,7 @@ std::deque<PendingLogMessage> c_pending_messages;
 Log::Log(const libecap::LogVerbosity& aVerbosity)
 	: debug_stream(nullptr)
 	, verbosity(aVerbosity)
-	, worker_context(c_worker_thread)
+	, worker_context(worker_thread)
 	, discard(worker_context && aVerbosity.debugging())
 {
 	if (worker_context) {
@@ -48,8 +48,8 @@ Log::~Log()
 {
 	if (worker_context) {
 		if (!discard) {
-			std::lock_guard<std::mutex> lock(c_pending_mutex);
-			c_pending_messages.emplace_back(verbosity, worker_stream.str());
+			std::lock_guard<std::mutex> lock(pending_mutex);
+			pending_messages.emplace_back(verbosity, worker_stream.str());
 		}
 	} else if (debug_stream) {
 		libecap::MyHost().closeDebug(debug_stream);
@@ -59,13 +59,13 @@ Log::~Log()
 //------------------------------------------------------------------------------
 void Log::SetWorkerThread(bool enabled)
 {
-	c_worker_thread = enabled;
+	worker_thread = enabled;
 }
 
 //------------------------------------------------------------------------------
 bool Log::IsWorkerThread()
 {
-	return c_worker_thread;
+	return worker_thread;
 }
 
 //------------------------------------------------------------------------------
@@ -73,8 +73,8 @@ void Log::FlushWorkerMessages()
 {
 	std::deque<PendingLogMessage> messages;
 	{
-		std::lock_guard<std::mutex> lock(c_pending_mutex);
-		messages.swap(c_pending_messages);
+		std::lock_guard<std::mutex> lock(pending_mutex);
+		messages.swap(pending_messages);
 	}
 
 	for (const PendingLogMessage& message : messages) {
