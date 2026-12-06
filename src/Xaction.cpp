@@ -26,7 +26,7 @@ using namespace ExifAdapter;
 
 namespace {
 
-constexpr libecap::size_type c_max_ab_content_size = 32 * 1024;
+constexpr libecap::size_type max_ab_content_size = 32 * 1024;
 
 #ifdef MEASURE_EXECUTION_TIME
 std::uint64_t GetCurrentTime()
@@ -375,7 +375,7 @@ libecap::Area Xaction::abContent(
 		<< " size: " << size;
 
 	const libecap::size_type corrected_size =
-		std::min(size, c_max_ab_content_size);
+		std::min(size, max_ab_content_size);
 
 	return content->Read(offset, corrected_size);
 }
