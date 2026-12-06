@@ -4,12 +4,14 @@
 
 // create the adapter and register with libecap to reach the host application
 namespace {
-	class ServiceRegistrar {
-	public:
-		ServiceRegistrar() {
-			libecap::RegisterVersionedService(new ExifAdapter::Service);
-		}
-	};
 
-	ServiceRegistrar registered;
+class ServiceRegistrar {
+public:
+	ServiceRegistrar() {
+		libecap::RegisterVersionedService(new ExifAdapter::Service);
+	}
+};
+
+ServiceRegistrar registered;
+
 }
