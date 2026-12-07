@@ -47,3 +47,13 @@
 12-05-2026
 ==========
 * IMPROVEMENT: Asynchronous version.
+
+12-08-2026
+==========
+* IMPROVEMENT: Refactored file processing to use memory-mapped I/O while preserving existing multipart handling.
+* IMPROVEMENT: Reworked filter registration and lookup using a lazy, thread-safe registry.
+* IMPROVEMENT: Improved MP4 metadata removal, atom traversal, and file recognition.
+* IMPROVEMENT: Updated MP3 processing to remove ID3 and APEv2 tags using TagLib’s native file I/O.
+* IMPROVEMENT: Updated OpenXML processing to clean core, application, and custom properties when present.
+* IMPROVEMENT: Improved PDF metadata cleanup by clearing additional fields only when populated.
+* IMPROVEMENT: Verified metadata removal and content preservation on representative MP3, MP4, ODT, DOCX, XLSX, and PDF files.

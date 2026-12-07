@@ -6,15 +6,9 @@
 using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
-RuntimeMetadataFilter::RuntimeMetadataFilter()
-{
-}
-
+RuntimeMetadataFilter::RuntimeMetadataFilter() {}
 //------------------------------------------------------------------------------
-RuntimeMetadataFilter::~RuntimeMetadataFilter()
-{
-}
-
+RuntimeMetadataFilter::~RuntimeMetadataFilter() {}
 //------------------------------------------------------------------------------
 void RuntimeMetadataFilter::ProcessFile(const std::string& path)
 {

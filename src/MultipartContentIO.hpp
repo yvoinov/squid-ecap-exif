@@ -15,9 +15,7 @@ public:
 	libecap::size_type Write(const libecap::Area& data);
 	void Shift(libecap::size_type bytes);
 	void ResetOffset();
-	libecap::Area Read(
-		libecap::size_type offset,
-		libecap::size_type size);
+	libecap::Area Read(libecap::size_type offset, libecap::size_type size);
 	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter);
 	std::uint64_t GetLength() const;
 
@@ -34,12 +32,8 @@ private:
 		const char* start,
 		libecap::size_type size,
 		const std::string& to_find) const;
-	void ParseHeaders(
-		const char* start,
-		libecap::size_type size);
-	void AppendData(
-		const char* start,
-		libecap::size_type size);
+	void ParseHeaders(const char* start, libecap::size_type size);
+	void AppendData(const char* start, libecap::size_type size);
 	std::string GetContentTypeFromHeaders(const std::string& headers);
 
 	ParseState parse_state;
@@ -47,7 +41,7 @@ private:
 	std::string boundary_with_crlf;
 	libecap::size_type content_length;
 
-	std::list<libecap::shared_ptr<FormData> > fields;
+	std::list<libecap::shared_ptr<FormData>> fields;
 
 	libecap::size_type offset;
 };

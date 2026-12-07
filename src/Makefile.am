@@ -6,6 +6,8 @@ EXTRA_DIST = \
 	ContentMemoryIO.hpp \
 	ExivMetadataFilter.cpp \
 	Log.cpp \
+	MappedTagLibStream.cpp \
+	MappedZipArchive.cpp \
 	MemoryAreaDetails.cpp \
 	MetadataFilter.cpp \
 	MetadataFilterFactory.cpp \
@@ -31,6 +33,8 @@ noinst_HEADERS = \
 	ContentMemoryIO.hpp \
 	ExivMetadataFilter.hpp \
 	Log.hpp \
+	MappedTagLibStream.hpp \
+	MappedZipArchive.hpp \
 	MemoryAreaDetails.hpp \
 	MetadataFilter.hpp \
 	MetadataFilterFactory.hpp \
@@ -66,6 +70,8 @@ ecap_adapter_exif_la_SOURCES = \
 	PdfMetadataFilter.cpp \
 	RuntimeMetadataFilter.cpp \
 	Log.cpp \
+	MappedTagLibStream.cpp \
+	MappedZipArchive.cpp \
 	Service.cpp \
 	Xaction.cpp
 ecap_adapter_exif_la_LDFLAGS = -module -version-info @LIBADAPTER_CURRENT@:@LIBADAPTER_REVISION@:@LIBADAPTER_AGE@

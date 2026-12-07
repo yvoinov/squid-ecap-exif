@@ -16,9 +16,7 @@ public:
 	libecap::size_type Write(const libecap::Area& data) override;
 	void Shift(libecap::size_type bytes) override;
 	void ResetOffset() override;
-	libecap::Area Read(
-		libecap::size_type offset,
-		libecap::size_type size) override;
+	libecap::Area Read(libecap::size_type offset, libecap::size_type size) override;
 	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter) override;
 	std::uint64_t GetLength() const override;
 

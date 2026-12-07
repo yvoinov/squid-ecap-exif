@@ -1,12 +1,10 @@
 # eCAP EXIF metadata filter
 
-eCAP adapter for stripping EXIF and other metadata from files,
-primarly JPEG.
+eCAP adapter for stripping EXIF and other metadata from files, primarly JPEG.
 
 ## Installation
 
-libecap and several other dependencies are required to build and use
-the adapter. libecap is available at http://e-cap.org/.
+libecap and several other dependencies are required to build and use the adapter. libecap is available at http://e-cap.org/.
 
 Dependencies:
 * exiv2
@@ -14,35 +12,27 @@ Dependencies:
 * libzip
 * podofo
 
-The adapter can be built and installed from sources, usually by
-running:
+The adapter can be built and installed from sources, usually by running:
 
     $ ./bootstrap.sh
     $ ./configure
     $ make
     $ make install
 
-Note: See README for more details.
+**Note:** See README for more details.
 
 ## Configuration
 
 * `tmp_filename_format`
-    Set the format of temporary files that will be processed
-    by the adapter.
+    Set the format of temporary files that will be processed by the adapter.
 * `memory_filesize_limit`
-    Files with size greater than limit will be stored in temporary
-    disk storage, otherwise processing will be done in RAM.
+    Files with size greater than limit will be stored in temporary disk storage, otherwise processing will be done in RAM.
 * `exclude_types`
-    List of semicolon separated MIME types which shouldn't be
-    handled by adapter.
+    List of semicolon separated MIME types which shouldn't be handled by adapter.
 * `workers`
-    Number of worker threads used for metadata processing (1-64).
-    Defaults to the available hardware concurrency, or 1 if unavailable.
+    Number of worker threads used for metadata processing (1-64). Defaults to the available hardware concurrency, or 1 if unavailable.
 
-Metadata processing runs asynchronously in a shared worker pool. The
-Squid/eCAP host thread receives and stores the complete request body, while
-file processing is performed by a worker. All eCAP host API calls remain on
-the host thread.
+Metadata processing runs asynchronously in a shared worker pool. The Squid/eCAP host thread receives and stores the complete request body, while file processing is performed by a worker. All eCAP host API calls remain on the host thread.
 
 ## Supported MIME types
 
@@ -83,6 +73,25 @@ the host thread.
 Adapter is capable of processing messages with MIME type multipart/form-data by parsing the message and applying corresponding filter for every part of the message.
 
 Messages with MIME type application/octet-stream are handled in a special way by checking actual type of the message content and applying corresonding filter (if any).
+
+## Implementation limitations
+
+Processing capabilities depend on the selected metadata filter:
+
+| Filter     | Memory | Disk (mmap) | Formats                                                                                         |
+|------------|:------:|:-----------:|-------------------------------------------------------------------------------------------------|
+| Exiv2      | Yes    | Yes         | Image and related formats handled by Exiv2; see [Supported MIME types](#supported-mime-types).   |
+| MP4        | Yes    | Yes         | MP4, QuickTime, and 3GPP audio/video.                                                            |
+| PDF        | Yes    | Yes         | `application/pdf`                                                                              |
+| MP3        | No     | Yes         | `audio/mpeg`                                                                                   |
+| Ogg Vorbis | No     | Yes         | `audio/ogg`                                                                                    |
+| ODF        | No     | Yes         | OpenDocument text, presentation, spreadsheet, and graphics.                                     |
+| OpenXML    | No     | Yes         | DOCX, XLSX, and PPTX.                                                                           |
+| Runtime    | No     | Yes         | `application/octet-stream`; the detected filter determines format support.                      |
+
+`memory_filesize_limit` selects the initial storage for the request body. Filters marked `Memory: No` are processed from a temporary file regardless of that setting. Disk processing uses memory-mapped I/O; it does not require copying the complete file into a separate memory buffer.
+
+For `multipart/form-data`, the adapter parses the message and applies the matching filter to each part. Each part uses the storage and processing capabilities of its selected filter.
 
 ## Squid configuration
 

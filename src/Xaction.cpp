@@ -39,9 +39,7 @@ std::uint64_t GetCurrentTime()
 }
 #endif
 
-bool ParseContentLength(
-	const libecap::Area& value,
-	std::uint64_t& length)
+bool ParseContentLength(const libecap::Area& value, std::uint64_t& length)
 {
 	if (!value.start || value.size == 0)
 		return false;
@@ -53,12 +51,10 @@ bool ParseContentLength(
 		(*position == ' ' || *position == '\t'))
 		++position;
 
-	if (position == end)
-		return false;
+	if (position == end) return false;
 
 	std::uint64_t parsed_length = 0;
-	const std::uint64_t max_length =
-		std::numeric_limits<std::uint64_t>::max();
+	const std::uint64_t max_length = std::numeric_limits<std::uint64_t>::max();
 
 	bool has_digits = false;
 
@@ -79,8 +75,7 @@ bool ParseContentLength(
 		(*position == ' ' || *position == '\t'))
 		++position;
 
-	if (!has_digits || position != end)
-		return false;
+	if (!has_digits || position != end) return false;
 
 	length = parsed_length;
 	return true;
@@ -125,15 +120,12 @@ void Xaction::process()
 
 	try {
 		content->ApplyFilter(filter);
-	}
-	catch (const MetadataFilter::Exception& e) {
+	} catch (const MetadataFilter::Exception& e) {
 		error = e.what();
-	}
-	catch (const std::exception& e) {
+	} catch (const std::exception& e) {
 		failed = true;
 		error = e.what();
-	}
-	catch (...) {
+	} catch (...) {
 		failed = true;
 		error = "unknown exception while processing content";
 	}
@@ -141,12 +133,10 @@ void Xaction::process()
 	if (!failed) {
 		try {
 			length = content->GetLength();
-		}
-		catch (const std::exception& e) {
+		} catch (const std::exception& e) {
 			failed = true;
 			error = e.what();
-		}
-		catch (...) {
+		} catch (...) {
 			failed = true;
 			error = "unknown exception while getting processed content length";
 		}
@@ -164,13 +154,11 @@ void Xaction::process()
 //------------------------------------------------------------------------------
 void Xaction::resumeHost()
 {
-	if (!stopped && hostx)
-		hostx->resume();
+	if (!stopped && hostx) hostx->resume();
 }
 
 //------------------------------------------------------------------------------
-Xaction::~Xaction()
-{
+Xaction::~Xaction() {
 	Log(libecap::flXaction | libecap::ilDebug) << "~Xaction";
 
 	if (libecap::host::Xaction* x = hostx) {
@@ -274,8 +262,7 @@ void Xaction::stop()
 //------------------------------------------------------------------------------
 void Xaction::resume()
 {
-	if (stopped)
-		return;
+	if (stopped) return;
 
 	Must(hostx);
 
@@ -319,8 +306,7 @@ void Xaction::abDiscard()
 {
 	Log(libecap::flXaction | libecap::ilDebug) << "abDiscard";
 
-	if (sendingAb != OpState::opUndecided)
-		return;
+	if (sendingAb != OpState::opUndecided) return;
 
 	sendingAb = OpState::opNever;
 	stopVb();
@@ -331,8 +317,7 @@ void Xaction::abMake()
 {
 	Log(libecap::flXaction | libecap::ilDebug) << "abMake";
 
-	if (sendingAb != OpState::opUndecided)
-		return;
+	if (sendingAb != OpState::opUndecided) return;
 
 	Must(hostx);
 	Must(content);
@@ -366,9 +351,7 @@ void Xaction::abStopMaking()
 }
 
 //------------------------------------------------------------------------------
-libecap::Area Xaction::abContent(
-	libecap::size_type offset,
-	libecap::size_type size)
+libecap::Area Xaction::abContent(libecap::size_type offset, libecap::size_type size)
 {
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "abContent offset: " << offset
@@ -420,8 +403,7 @@ void Xaction::noteVbContentAvailable()
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "noteVbContentAvailable";
 
-	if (receivingVb != OpState::opOn)
-		return;
+	if (receivingVb != OpState::opOn) return;
 
 	Must(hostx);
 
@@ -446,8 +428,7 @@ bool Xaction::shouldProcess(const std::string& content_type) const
 		return false;
 	}
 
-	if (content_type.empty())
-		return false;
+	if (content_type.empty()) return false;
 
 	if (!MetadataFilterFactory::IsMimeTypeSupported(content_type)) {
 		Log(libecap::flXaction | libecap::ilDebug)
@@ -494,8 +475,7 @@ void Xaction::createAdaptedContentIo(const std::string& content_type)
 			!filter || filter->SupportsInMemoryProcessing();
 
 		content = ContentIOFactory::CreateContentIO(
-			content_type,
-			length,
+			content_type, length,
 			can_be_stored_in_memory);
 	}
 	else {
@@ -532,7 +512,5 @@ void Xaction::stopVb()
 		receivingVb = OpState::opComplete;
 		hostx->vbStopMaking();
 	}
-	else {
-		Must(receivingVb != OpState::opUndecided);
-	}
+	else Must(receivingVb != OpState::opUndecided);
 }

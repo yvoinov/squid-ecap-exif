@@ -25,6 +25,7 @@ public:
 	{
 		return filters;
 	}
+
 private:
 	ExifAdapter::MetadataFilterFactory::MetadataFilterList filters;
 };
@@ -101,10 +102,15 @@ static bool IsMimeTypeExcluded(const std::string& type)
 using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
-libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(
-	const std::string& mime_type)
+libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(const std::string& mime_type)
 {
 	static const char octet_stream[] = "application/octet-stream";
+	static const char multipart_form_data[] = "multipart/form-data";
+
+	if (mime_type.empty() ||
+		mime_type.compare(0, sizeof(multipart_form_data) - 1,
+			multipart_form_data) == 0)
+		return libecap::shared_ptr<MetadataFilter>();
 
 	if (mime_type.compare(0, sizeof(octet_stream) - 1, octet_stream) == 0) {
 		if (IsMimeTypeExcluded(octet_stream))
@@ -125,12 +131,19 @@ libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(
 			return filter;
 	}
 
-	return libecap::shared_ptr<MetadataFilter>();
+	if (IsMimeTypeExcluded(mime_type))
+		return libecap::shared_ptr<MetadataFilter>();
+
+	Log(libecap::flXaction | libecap::ilDebug)
+		<< "creating runtime metadata filter for unregistered mime type "
+		<< mime_type;
+
+	return libecap::shared_ptr<MetadataFilter>(
+		new RuntimeMetadataFilter());
 }
 
 //------------------------------------------------------------------------------
-bool MetadataFilterFactory::IsMimeTypeSupported(
-	const std::string& mime_type)
+bool MetadataFilterFactory::IsMimeTypeSupported(const std::string& mime_type)
 {
 	static constexpr const char* multipart_form_data =
 		"multipart/form-data";
@@ -143,7 +156,7 @@ bool MetadataFilterFactory::IsMimeTypeSupported(
 
 	if (mime_type.compare(0, std::strlen(octet_stream),
 			octet_stream) == 0)
-		return !IsMimeTypeExcluded(multipart_form_data);
+		return !IsMimeTypeExcluded(octet_stream);
 
 	const auto& filters = GetFilterRegistry().GetFilters();
 
@@ -152,7 +165,7 @@ bool MetadataFilterFactory::IsMimeTypeSupported(
 			return true;
 	}
 
-	return false;
+	return !IsMimeTypeExcluded(mime_type);
 }
 
 //------------------------------------------------------------------------------

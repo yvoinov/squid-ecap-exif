@@ -1,6 +1,6 @@
 #include "Mp3MetadataFilter.hpp"
 
-#include <fstream>
+#include "MappedTagLibStream.hpp"
 
 #include <taglib/mpegfile.h>
 
@@ -9,16 +9,12 @@
 using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
-Mp3MetadataFilter::Mp3MetadataFilter()
-{
+Mp3MetadataFilter::Mp3MetadataFilter() {
 	mime_types.push_back("audio/mpeg");
 }
 
 //------------------------------------------------------------------------------
-Mp3MetadataFilter::~Mp3MetadataFilter()
-{
-}
-
+Mp3MetadataFilter::~Mp3MetadataFilter() {}
 //------------------------------------------------------------------------------
 void Mp3MetadataFilter::ProcessFile(const std::string& path)
 {
@@ -28,15 +24,18 @@ void Mp3MetadataFilter::ProcessFile(const std::string& path)
 	if (!CanProcess(path))
 		throw MetadataFilter::Exception("Not a MP3 file");
 
-	TagLib::MPEG::File file(path.c_str());
-	if (!file.isValid())
-		throw MetadataFilter::Exception("Failed to read file");
+	try {
+		TagLib::MPEG::File file(path.c_str(), false);
+		if (!file.isValid())
+			throw MetadataFilter::Exception("Failed to read file");
 
-	if (!file.strip())
-		throw MetadataFilter::Exception("Failed to strip tags");
-
-	if (!file.save())
-		throw MetadataFilter::Exception("Failed to save file");
+		if (!file.strip())
+			throw MetadataFilter::Exception("Failed to strip tags");
+	} catch (const MetadataFilter::Exception&) {
+		throw;
+	} catch (const std::exception& error) {
+		throw MetadataFilter::Exception(error.what());
+	}
 }
 
 //------------------------------------------------------------------------------
@@ -50,30 +49,42 @@ void Mp3MetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type*
 //------------------------------------------------------------------------------
 bool Mp3MetadataFilter::CanProcess(const std::string& path) const
 {
-	std::ifstream file(path.c_str());
-	if (!file.is_open()) return false;
-
-	std::uint8_t header[3] = {0};
-	file.read(reinterpret_cast<char*>(header), 3);
-	if (file.gcount() != 3) return false;
-
-	if (header[0] == 'I' && header[1] == 'D' && header[2] == '3') {
-		// assume that ID3 is used mostly with MP3
-		// of course it's not true, but better try to process another file
-		return true;
-	}
-
-	if (header[0] == 0xFF && (header[1] & 0xF0) == 0xF0) {
-		file.seekg(-128, std::fstream::end);
-		if (!file.good()) return false;
-
-		file.read(reinterpret_cast<char*>(header), 3);
-		if (file.gcount() != 3) return false;
-
-		if (header[0] == 'T' && header[1] == 'A' && header[2] == 'G') {
-			// mp3 with idv1
+	try {
+		MappedTagLibStream stream(path, true);
+		const TagLib::ByteVector header = stream.readBlock(3);
+		if (header.size() == 3 &&
+			header[0] == 'I' && header[1] == 'D' && header[2] == '3')
 			return true;
+
+		if (header.size() == 3 &&
+			static_cast<unsigned char>(header[0]) == 0xFF &&
+			(static_cast<unsigned char>(header[1]) & 0xF0) == 0xF0) {
+			stream.seek(-128, TagLib::IOStream::End);
+			const TagLib::ByteVector footer = stream.readBlock(3);
+			if (footer.size() == 3 && footer[0] == 'T' &&
+				footer[1] == 'A' && footer[2] == 'G')
+				return true;
 		}
+
+		if (stream.length() < 32)
+			return false;
+
+		stream.seek(-32, TagLib::IOStream::End);
+		TagLib::ByteVector ape_footer = stream.readBlock(8);
+		if (ape_footer.size() == 8 && ape_footer == "APETAGEX")
+			return true;
+
+		stream.seek(-128, TagLib::IOStream::End);
+		const TagLib::ByteVector id3v1_footer = stream.readBlock(3);
+		if (id3v1_footer.size() != 3 || id3v1_footer != "TAG")
+			return false;
+
+		// APEv2 may be placed immediately before an ID3v1 tag.
+		stream.seek(-160, TagLib::IOStream::End);
+		ape_footer = stream.readBlock(8);
+		return ape_footer.size() == 8 && ape_footer == "APETAGEX";
+	} catch (const std::exception&) {
+		return false;
 	}
 
 	return false;

@@ -31,8 +31,7 @@ Log::Log(const libecap::LogVerbosity& aVerbosity)
 	: debug_stream(nullptr)
 	, verbosity(aVerbosity)
 	, worker_context(worker_thread)
-	, discard(worker_context && aVerbosity.debugging())
-{
+	, discard(worker_context && aVerbosity.debugging()) {
 	if (worker_context) {
 		if (!discard)
 			worker_stream << "EXIF-eCAP: ";
@@ -44,8 +43,7 @@ Log::Log(const libecap::LogVerbosity& aVerbosity)
 }
 
 //------------------------------------------------------------------------------
-Log::~Log()
-{
+Log::~Log() {
 	if (worker_context) {
 		if (!discard) {
 			std::lock_guard<std::mutex> lock(pending_mutex);

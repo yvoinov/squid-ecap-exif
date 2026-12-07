@@ -19,9 +19,7 @@ public:
 
 	virtual void ResetOffset() = 0;
 
-	virtual libecap::Area Read(
-		libecap::size_type offset,
-		libecap::size_type size) = 0;
+	virtual libecap::Area Read(libecap::size_type offset, libecap::size_type size) = 0;
 
 	// throws if failed to apply filter
 	virtual void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter) = 0;

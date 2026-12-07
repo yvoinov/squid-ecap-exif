@@ -27,11 +27,10 @@ std::size_t defaultWorkerCount() {
 
 }
 
-Service::Service()
-	: worker_count(defaultWorkerCount()), stopping(false), active_work(0) {}
+Service::Service() : worker_count(defaultWorkerCount()),
+	stopping(false), active_work(0) {}
 
-Service::~Service()
-{
+Service::~Service() {
 	stop();
 }
 
@@ -63,7 +62,6 @@ void Service::configure(const libecap::Options &options)
 	options.visitEachOption(*config);
 	if (config->GetWorkerCount() != 0)
 		worker_count = config->GetWorkerCount();
-	(void) MetadataFilterFactory::GetFilters();
 }
 
 void Service::reconfigure(const libecap::Options &options)
@@ -79,8 +77,7 @@ void Service::start()
 {
 	{
 		std::lock_guard<std::mutex> lock(work_mutex);
-		if (!workers.empty())
-			return;
+		if (!workers.empty()) return;
 		stopping = false;
 	}
 
@@ -147,8 +144,7 @@ void Service::stop()
 	work_condition.notify_all();
 
 	for (std::thread &thread : workers)
-		if (thread.joinable())
-			thread.join();
+		if (thread.joinable()) thread.join();
 	workers.clear();
 	Log::FlushWorkerMessages();
 
@@ -185,8 +181,7 @@ bool Service::enqueue(const libecap::shared_ptr<Xaction> &x)
 {
 	{
 		std::lock_guard<std::mutex> lock(work_mutex);
-		if (stopping)
-			return false;
+		if (stopping) return false;
 		work_queue.push_back(x);
 	}
 	work_condition.notify_one();
@@ -196,8 +191,7 @@ bool Service::enqueue(const libecap::shared_ptr<Xaction> &x)
 void Service::ready(const libecap::shared_ptr<Xaction> &x)
 {
 	std::lock_guard<std::mutex> work_lock(work_mutex);
-	if (stopping)
-		return;
+	if (stopping) return;
 
 	std::lock_guard<std::mutex> ready_lock(ready_mutex);
 	ready_queue.push_back(x);

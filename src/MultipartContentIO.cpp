@@ -58,10 +58,7 @@ MultipartContentIO::MultipartContentIO(
 }
 
 //------------------------------------------------------------------------------
-MultipartContentIO::~MultipartContentIO()
-{
-}
-
+MultipartContentIO::~MultipartContentIO() {}
 //------------------------------------------------------------------------------
 libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 {
@@ -69,7 +66,7 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 	libecap::size_type processed = 0;
 
 	do {
-		repeat = false;         	
+		repeat = false;
 
 		switch (parse_state) {
 			case LOOK_FOR_BOUNDARY:
@@ -142,12 +139,9 @@ void MultipartContentIO::ResetOffset()
 }
 
 //------------------------------------------------------------------------------
-libecap::Area MultipartContentIO::Read(
-	libecap::size_type offset,
-	libecap::size_type size)
+libecap::Area MultipartContentIO::Read(libecap::size_type offset, libecap::size_type size)
 {
-	if (size == 0 ||
-		offset > std::numeric_limits<libecap::size_type>::max() - this->offset)
+	if (size == 0 || offset > std::numeric_limits<libecap::size_type>::max() - this->offset)
 		return libecap::Area();
 
 	libecap::size_type real_offset = offset + this->offset;
@@ -160,13 +154,10 @@ libecap::Area MultipartContentIO::Read(
 			return false;
 		}
 
-		const libecap::size_type real_size = std::min(
-			size,
+		const libecap::size_type real_size = std::min(size,
 			static_cast<libecap::size_type>(str.size() - real_offset));
 
-		result = libecap::Area::FromTempBuffer(
-			str.data() + real_offset,
-			real_size);
+		result = libecap::Area::FromTempBuffer(str.data() + real_offset, real_size);
 
 		return true;
 	};
@@ -197,8 +188,7 @@ libecap::Area MultipartContentIO::Read(
 }
 
 //------------------------------------------------------------------------------
-void MultipartContentIO::ApplyFilter(
-	const libecap::shared_ptr<MetadataFilter>& filter)
+void MultipartContentIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter)
 {
 	static_cast<void>(filter);
 
@@ -253,9 +243,7 @@ libecap::size_type MultipartContentIO::FindString(
 }
 
 //------------------------------------------------------------------------------
-void MultipartContentIO::ParseHeaders(
-	const char* data,
-	libecap::size_type size)
+void MultipartContentIO::ParseHeaders(const char* data, libecap::size_type size)
 {
 	std::string headers(data, size);
 	const std::string content_type = GetContentTypeFromHeaders(headers);
@@ -279,16 +267,13 @@ void MultipartContentIO::ParseHeaders(
 }
 
 //------------------------------------------------------------------------------
-void MultipartContentIO::AppendData(
-	const char* data,
-	libecap::size_type size)
+void MultipartContentIO::AppendData(const char* data, libecap::size_type size)
 {
 	fields.back()->content->Write(libecap::Area(data, size));
 }
 
 //------------------------------------------------------------------------------
-std::string MultipartContentIO::GetContentTypeFromHeaders(
-	const std::string& headers)
+std::string MultipartContentIO::GetContentTypeFromHeaders(const std::string& headers)
 {
 	static const std::string content_type_header = "Content-Type: ";
 
