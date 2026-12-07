@@ -217,6 +217,7 @@ Mp4MetadataFilter::Mp4MetadataFilter() {
 }
 //------------------------------------------------------------------------------
 Mp4MetadataFilter::~Mp4MetadataFilter() {}
+
 //------------------------------------------------------------------------------
 void Mp4MetadataFilter::ProcessFile(const std::string& path)
 {

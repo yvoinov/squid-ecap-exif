@@ -22,6 +22,7 @@ OdfMetadataFilter::OdfMetadataFilter() {
 
 //------------------------------------------------------------------------------
 OdfMetadataFilter::~OdfMetadataFilter() {}
+
 //------------------------------------------------------------------------------
 void OdfMetadataFilter::ProcessFile(const std::string& path)
 {

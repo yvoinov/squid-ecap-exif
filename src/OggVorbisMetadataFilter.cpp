@@ -15,6 +15,7 @@ OggVorbisMetadataFilter::OggVorbisMetadataFilter() {
 
 //------------------------------------------------------------------------------
 OggVorbisMetadataFilter::~OggVorbisMetadataFilter() {}
+
 //------------------------------------------------------------------------------
 void OggVorbisMetadataFilter::ProcessFile(const std::string& path)
 {

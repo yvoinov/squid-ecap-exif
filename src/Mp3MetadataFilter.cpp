@@ -15,6 +15,7 @@ Mp3MetadataFilter::Mp3MetadataFilter() {
 
 //------------------------------------------------------------------------------
 Mp3MetadataFilter::~Mp3MetadataFilter() {}
+
 //------------------------------------------------------------------------------
 void Mp3MetadataFilter::ProcessFile(const std::string& path)
 {

@@ -58,6 +58,7 @@ MultipartContentIO::MultipartContentIO(
 
 //------------------------------------------------------------------------------
 MultipartContentIO::~MultipartContentIO() {}
+
 //------------------------------------------------------------------------------
 libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 {

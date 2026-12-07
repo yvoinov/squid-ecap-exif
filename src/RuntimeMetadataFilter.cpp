@@ -7,8 +7,10 @@ using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
 RuntimeMetadataFilter::RuntimeMetadataFilter() {}
+
 //------------------------------------------------------------------------------
 RuntimeMetadataFilter::~RuntimeMetadataFilter() {}
+
 //------------------------------------------------------------------------------
 void RuntimeMetadataFilter::ProcessFile(const std::string& path)
 {
@@ -42,6 +44,7 @@ void RuntimeMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_t
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "no filter found";
 }
+
 //------------------------------------------------------------------------------
 bool RuntimeMetadataFilter::IsMimeTypeSupported(
 	const std::string& mime_type) const

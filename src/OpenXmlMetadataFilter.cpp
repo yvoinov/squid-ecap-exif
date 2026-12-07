@@ -22,6 +22,7 @@ OpenXmlMetadataFilter::OpenXmlMetadataFilter() {
 
 //------------------------------------------------------------------------------
 OpenXmlMetadataFilter::~OpenXmlMetadataFilter() {}
+
 //------------------------------------------------------------------------------
 void OpenXmlMetadataFilter::ProcessFile(const std::string& path)
 {

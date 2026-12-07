@@ -166,8 +166,10 @@ PdfMetadataFilter::PdfMetadataFilter() {
 
 	PoDoFo::PdfError::EnableDebug(false);
 }
+
 //------------------------------------------------------------------------------
 PdfMetadataFilter::~PdfMetadataFilter() {}
+
 //------------------------------------------------------------------------------
 void PdfMetadataFilter::ProcessFile(const std::string& path)
 {
