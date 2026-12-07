@@ -180,7 +180,6 @@ ExivMetadataFilter::ExivMetadataFilter() {
 
 //------------------------------------------------------------------------------
 ExivMetadataFilter::~ExivMetadataFilter() {}
-
 //------------------------------------------------------------------------------
 void ExivMetadataFilter::ProcessFile(const std::string& path)
 {

@@ -215,7 +215,6 @@ Mp4MetadataFilter::Mp4MetadataFilter() {
 	mime_types.push_back("video/mp4");
 	mime_types.push_back("video/quicktime");
 }
-
 //------------------------------------------------------------------------------
 Mp4MetadataFilter::~Mp4MetadataFilter() {}
 //------------------------------------------------------------------------------

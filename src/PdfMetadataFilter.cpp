@@ -166,7 +166,6 @@ PdfMetadataFilter::PdfMetadataFilter() {
 
 	PoDoFo::PdfError::EnableDebug(false);
 }
-
 //------------------------------------------------------------------------------
 PdfMetadataFilter::~PdfMetadataFilter() {}
 //------------------------------------------------------------------------------
