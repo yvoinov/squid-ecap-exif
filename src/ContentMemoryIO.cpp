@@ -14,8 +14,7 @@ using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
 ContentMemoryIO::ContentMemoryIO(libecap::size_type expected_size)
-	: size(expected_size) , offset(0) , written(0)
-{
+	: size(expected_size) , offset(0) , written(0) {
 	buffer = static_cast<std::uint8_t*>(std::malloc(expected_size));
 	if (!buffer)
 		throw libecap::TextException("Failed to allocate memory");
@@ -23,8 +22,7 @@ ContentMemoryIO::ContentMemoryIO(libecap::size_type expected_size)
 }
 
 //------------------------------------------------------------------------------
-ContentMemoryIO::~ContentMemoryIO()
-{
+ContentMemoryIO::~ContentMemoryIO() {
 	std::free(buffer);
 }
 

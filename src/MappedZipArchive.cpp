@@ -447,8 +447,7 @@ MappedZipArchive::MappedZipArchive(const std::string& path, int flags)
 
 //------------------------------------------------------------------------------
 MappedZipArchive::~MappedZipArchive() {
-	if (archive)
-		zip_discard(archive);
+	if (archive) zip_discard(archive);
 }
 
 //------------------------------------------------------------------------------
@@ -460,8 +459,7 @@ zip_t* MappedZipArchive::Get() const
 //------------------------------------------------------------------------------
 void MappedZipArchive::Close()
 {
-	if (!archive)
-		return;
+	if (!archive) return;
 
 	if (zip_close(archive) == -1)
 		throw libecap::TextException(zip_strerror(archive));

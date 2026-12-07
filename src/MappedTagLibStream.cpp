@@ -16,8 +16,7 @@ using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
 MappedTagLibStream::MappedTagLibStream(
-	const std::string& path,
-	bool read_only)
+	const std::string& path, bool read_only)
 	: path(path), fd(-1), read_only(read_only), mapping(MAP_FAILED),
 	  size(0), position(0) {
 	fd = ::open(path.c_str(), read_only ? O_RDONLY : O_RDWR);

@@ -7,16 +7,14 @@
 using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
-MemoryAreaDetails::MemoryAreaDetails(libecap::size_type size)
-{
+MemoryAreaDetails::MemoryAreaDetails(libecap::size_type size) {
 	start = static_cast<char*>(std::malloc(size));
 	if (!start)
 		throw libecap::TextException("Failed to allocate memory");
 }
 
 //------------------------------------------------------------------------------
-MemoryAreaDetails::~MemoryAreaDetails()
-{
+MemoryAreaDetails::~MemoryAreaDetails() {
 	std::free(start);
 }
 

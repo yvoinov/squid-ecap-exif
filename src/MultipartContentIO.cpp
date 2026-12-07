@@ -40,10 +40,9 @@ public:
 
 //------------------------------------------------------------------------------
 MultipartContentIO::MultipartContentIO(
-	const std::string& content_type,
-	libecap::size_type content_length)
-	: parse_state(LOOK_FOR_BOUNDARY), content_length(content_length), offset(0)
-{
+	const std::string& content_type, libecap::size_type content_length)
+	: parse_state(LOOK_FOR_BOUNDARY), content_length(content_length),
+	offset(0) {
 	const std::string boundary_key = "boundary=";
 	std::size_t pos = content_type.find(boundary_key);
 	if (pos == std::string::npos) {

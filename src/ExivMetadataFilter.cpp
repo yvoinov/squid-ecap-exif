@@ -160,8 +160,7 @@ private:
 }
 
 //------------------------------------------------------------------------------
-ExivMetadataFilter::ExivMetadataFilter()
-{
+ExivMetadataFilter::ExivMetadataFilter() {
 	// http://dev.exiv2.org/projects/exiv2/wiki/Supported_image_formats
 	mime_types.push_back("image/jpeg");
 	mime_types.push_back("image/x-exv");
@@ -180,9 +179,7 @@ ExivMetadataFilter::ExivMetadataFilter()
 }
 
 //------------------------------------------------------------------------------
-ExivMetadataFilter::~ExivMetadataFilter()
-{
-}
+ExivMetadataFilter::~ExivMetadataFilter() {}
 
 //------------------------------------------------------------------------------
 void ExivMetadataFilter::ProcessFile(const std::string& path)
