@@ -80,4 +80,4 @@ ecap_adapter_exif_la_LIBADD = $(libecap_LIBS) $(libexiv2_LIBS) $(taglib_LIBS) $(
 DISTCLEANFILES = \
         autoconf.h
 
-AM_CPPFLAGS = -I$(top_srcdir)/src $(libecap_CFLAGS) $(libecap_CFLAGS) $(taglib_CFLAGS) $(libzip_CFLAGS) $(podofo_CFLAGS) -Wall -Wextra
+AM_CPPFLAGS = -I$(top_srcdir)/src $(libecap_CFLAGS) $(libecap_CFLAGS) $(taglib_CFLAGS) $(libzip_CFLAGS) $(podofo_CFLAGS)

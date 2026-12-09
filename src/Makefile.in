@@ -146,12 +146,13 @@ am_ecap_adapter_exif_la_OBJECTS = Adapter.lo Config.lo \
 	Mp4MetadataFilter.lo MultipartContentIO.lo \
 	OdfMetadataFilter.lo OggVorbisMetadataFilter.lo \
 	OpenXmlMetadataFilter.lo PdfMetadataFilter.lo \
-	RuntimeMetadataFilter.lo Log.lo MappedTagLibStream.lo MappedZipArchive.lo Service.lo Xaction.lo
+	RuntimeMetadataFilter.lo Log.lo MappedTagLibStream.lo \
+	MappedZipArchive.lo Service.lo Xaction.lo
 ecap_adapter_exif_la_OBJECTS = $(am_ecap_adapter_exif_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
 am__v_lt_0 = --silent
-am__v_lt_1 =
+am__v_lt_1 = 
 ecap_adapter_exif_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CXX \
 	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CXXLD) \
 	$(AM_CXXFLAGS) $(CXXFLAGS) $(ecap_adapter_exif_la_LDFLAGS) \
@@ -164,11 +165,11 @@ am__v_P_1 = :
 AM_V_GEN = $(am__v_GEN_@AM_V@)
 am__v_GEN_ = $(am__v_GEN_@AM_DEFAULT_V@)
 am__v_GEN_0 = @echo "  GEN     " $@;
-am__v_GEN_1 =
+am__v_GEN_1 = 
 AM_V_at = $(am__v_at_@AM_V@)
 am__v_at_ = $(am__v_at_@AM_DEFAULT_V@)
 am__v_at_0 = @
-am__v_at_1 =
+am__v_at_1 = 
 DEFAULT_INCLUDES = -I.@am__isrc@
 depcomp = $(SHELL) $(top_srcdir)/cfgaux/depcomp
 am__maybe_remake_depfiles = depfiles
@@ -176,6 +177,8 @@ am__depfiles_remade = ./$(DEPDIR)/Adapter.Plo ./$(DEPDIR)/Config.Plo \
 	./$(DEPDIR)/ContentFileIO.Plo ./$(DEPDIR)/ContentIOFactory.Plo \
 	./$(DEPDIR)/ContentMemoryIO.Plo \
 	./$(DEPDIR)/ExivMetadataFilter.Plo ./$(DEPDIR)/Log.Plo \
+	./$(DEPDIR)/MappedTagLibStream.Plo \
+	./$(DEPDIR)/MappedZipArchive.Plo \
 	./$(DEPDIR)/MemoryAreaDetails.Plo \
 	./$(DEPDIR)/MetadataFilter.Plo \
 	./$(DEPDIR)/MetadataFilterFactory.Plo \
@@ -199,7 +202,7 @@ LTCXXCOMPILE = $(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) \
 AM_V_CXX = $(am__v_CXX_@AM_V@)
 am__v_CXX_ = $(am__v_CXX_@AM_DEFAULT_V@)
 am__v_CXX_0 = @echo "  CXX     " $@;
-am__v_CXX_1 =
+am__v_CXX_1 = 
 CXXLD = $(CXX)
 CXXLINK = $(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CXXLD) $(AM_CXXFLAGS) \
@@ -207,7 +210,7 @@ CXXLINK = $(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) \
 AM_V_CXXLD = $(am__v_CXXLD_@AM_V@)
 am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
-am__v_CXXLD_1 =
+am__v_CXXLD_1 = 
 SOURCES = $(ecap_adapter_exif_la_SOURCES)
 DIST_SOURCES = $(ecap_adapter_exif_la_SOURCES)
 am__can_run_installinfo = \
@@ -237,8 +240,8 @@ am__define_uniq_tagged_files = \
 am__DIST_COMMON = $(srcdir)/Makefile.in $(srcdir)/autoconf.h.in \
 	$(top_srcdir)/cfgaux/depcomp
 DISTFILES = $(DIST_COMMON) $(DIST_SOURCES) $(TEXINFOS) $(EXTRA_DIST)
-am__distfiles_out =
-am__distfiles_prefix =
+am__distfiles_out = 
+am__distfiles_prefix = 
 ACLOCAL = @ACLOCAL@
 AMTAR = @AMTAR@
 AM_CXXFLAGS = @AM_CXXFLAGS@
@@ -457,7 +460,7 @@ ecap_adapter_exif_la_LIBADD = $(libecap_LIBS) $(libexiv2_LIBS) $(taglib_LIBS) $(
 DISTCLEANFILES = \
         autoconf.h
 
-AM_CPPFLAGS = -I$(top_srcdir)/src $(libecap_CFLAGS) $(libecap_CFLAGS) $(taglib_CFLAGS) $(libzip_CFLAGS) $(podofo_CFLAGS) -Wall -Wextra
+AM_CPPFLAGS = -I$(top_srcdir)/src $(libecap_CFLAGS) $(libecap_CFLAGS) $(taglib_CFLAGS) $(libzip_CFLAGS) $(podofo_CFLAGS)
 all: autoconf.h
 	$(MAKE) $(AM_MAKEFLAGS) all-am
 
@@ -500,7 +503,7 @@ autoconf.h: stamp-h1
 stamp-h1: $(srcdir)/autoconf.h.in $(top_builddir)/config.status
 	$(AM_V_at)rm -f stamp-h1
 	$(AM_V_GEN)cd $(top_builddir) && $(SHELL) ./config.status src/autoconf.h
-$(srcdir)/autoconf.h.in: @MAINTAINER_MODE_TRUE@ $(am__configure_deps)
+$(srcdir)/autoconf.h.in: @MAINTAINER_MODE_TRUE@ $(am__configure_deps) 
 	$(AM_V_GEN)($(am__cd) $(top_srcdir) && $(AUTOHEADER))
 	$(AM_V_at)rm -f stamp-h1
 	$(AM_V_at)touch $@
@@ -541,7 +544,7 @@ clean-libLTLIBRARIES:
 	echo rm -f $${locs}; \
 	$(am__rm_f) $${locs}
 
-ecap_adapter_exif.la: $(ecap_adapter_exif_la_OBJECTS) $(ecap_adapter_exif_la_DEPENDENCIES) $(EXTRA_ecap_adapter_exif_la_DEPENDENCIES)
+ecap_adapter_exif.la: $(ecap_adapter_exif_la_OBJECTS) $(ecap_adapter_exif_la_DEPENDENCIES) $(EXTRA_ecap_adapter_exif_la_DEPENDENCIES) 
 	$(AM_JOBSERVER)$(AM_V_CXXLD)$(ecap_adapter_exif_la_LINK) -rpath $(libdir) $(ecap_adapter_exif_la_OBJECTS) $(ecap_adapter_exif_la_LIBADD) $(LIBS)
 
 mostlyclean-compile:
@@ -557,6 +560,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ContentMemoryIO.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ExivMetadataFilter.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/Log.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/MappedTagLibStream.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/MappedZipArchive.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/MemoryAreaDetails.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/MetadataFilter.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/MetadataFilterFactory.Plo@am__quote@ # am--include-marker
@@ -782,6 +787,8 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/ContentMemoryIO.Plo
 	-rm -f ./$(DEPDIR)/ExivMetadataFilter.Plo
 	-rm -f ./$(DEPDIR)/Log.Plo
+	-rm -f ./$(DEPDIR)/MappedTagLibStream.Plo
+	-rm -f ./$(DEPDIR)/MappedZipArchive.Plo
 	-rm -f ./$(DEPDIR)/MemoryAreaDetails.Plo
 	-rm -f ./$(DEPDIR)/MetadataFilter.Plo
 	-rm -f ./$(DEPDIR)/MetadataFilterFactory.Plo
@@ -847,6 +854,8 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/ContentMemoryIO.Plo
 	-rm -f ./$(DEPDIR)/ExivMetadataFilter.Plo
 	-rm -f ./$(DEPDIR)/Log.Plo
+	-rm -f ./$(DEPDIR)/MappedTagLibStream.Plo
+	-rm -f ./$(DEPDIR)/MappedZipArchive.Plo
 	-rm -f ./$(DEPDIR)/MemoryAreaDetails.Plo
 	-rm -f ./$(DEPDIR)/MetadataFilter.Plo
 	-rm -f ./$(DEPDIR)/MetadataFilterFactory.Plo
