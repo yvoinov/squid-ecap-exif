@@ -94,6 +94,12 @@ if test "x$user_opt" = "x"; then
   CXXFLAGS="$CXXFLAGS -O3"
 fi
 
+dnl Check -pthread
+AX_CHECK_COMPILE_FLAG([-pthread], [CXXFLAGS="$CXXFLAGS -pthread"; LDFLAGS="$LDFLAGS -pthread -lpthread"; ac_cv_pth_supported=yes], [ac_cv_pth_supported=no], [])
+if test "x$ac_cv_pth_supported" = "xno"; then
+  AC_MSG_NOTICE([-pthread not supported])
+fi
+
 dnl Check LTO
 if test "$ax_cv_cxx_compiler_vendor" = "clang"; then
     dnl Check ThinLTO (clang)
@@ -134,11 +140,12 @@ AC_CHECK_LIB([podofo], [main],
 )
 
 # Checks for header files
-AC_CHECK_HEADERS([libecap/adapter/service.h])
+AC_CHECK_HEADERS([libecap/adapter/service.h], [], [AC_MSG_ERROR([Require libecap/adapter/service.h to build])])
 
 AC_CHECK_HEADER([fcntl.h], [], [AC_MSG_ERROR([Require fcntl.h to build])])
 AC_CHECK_HEADER([sys/mman.h], [], [AC_MSG_ERROR([Require sys/mman.h to build])])
 AC_CHECK_HEADER([sys/stat.h], [], [AC_MSG_ERROR([Require sys/stat.h to build])])
+AC_CHECK_HEADER([pthread.h])
 
 AC_PATH_TOOL(PKG_CONFIG, pkg-config)
 
