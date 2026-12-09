@@ -85,8 +85,7 @@ void Cleanup(SourceState* state)
 
 bool MapOutput(SourceState* state, std::size_t new_size)
 {
-	if (new_size == state->output_size)
-		return true;
+	if (new_size == state->output_size) return true;
 
 	if (state->output_mapping != MAP_FAILED) {
 		if (state->output_size != 0 &&
@@ -112,8 +111,7 @@ bool MapOutput(SourceState* state, std::size_t new_size)
 	}
 
 	state->output_size = new_size;
-	if (new_size == 0)
-		return true;
+	if (new_size == 0) return true;
 
 	state->output_mapping = ::mmap(nullptr, new_size,
 		PROT_READ | PROT_WRITE, MAP_SHARED, state->output_fd, 0);
@@ -420,11 +418,9 @@ SourceState* CreateState(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-MappedZipArchive::MappedZipArchive(const std::string& path, int flags)
-	: archive(nullptr) {
+MappedZipArchive::MappedZipArchive(const std::string& path, int flags) : archive(nullptr) {
 	SourceState* state = CreateState(path);
-	zip_source_t* source = zip_source_function_create(
-		SourceCallback, state, &state->error);
+	zip_source_t* source = zip_source_function_create(SourceCallback, state, &state->error);
 	if (!source) {
 		const std::string message = zip_error_strerror(&state->error);
 		Cleanup(state);

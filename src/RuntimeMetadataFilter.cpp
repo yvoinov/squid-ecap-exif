@@ -51,10 +51,9 @@ bool RuntimeMetadataFilter::IsMimeTypeSupported(
 {
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
-	for (const auto& filter : filters) {
+	for (const auto& filter : filters)
 		if (filter->IsMimeTypeSupported(mime_type))
 			return true;
-	}
 
 	return false;
 }
@@ -64,10 +63,9 @@ bool RuntimeMetadataFilter::CanProcess(const std::string& path) const
 {
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
-	for (const auto& filter : filters) {
+	for (const auto& filter : filters)
 		if (filter->CanProcessFileThreadSafe(path))
 			return true;
-	}
 
 	return false;
 }
@@ -79,10 +77,9 @@ bool RuntimeMetadataFilter::CanProcess(
 {
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
-	for (const auto& filter : filters) {
+	for (const auto& filter : filters)
 		if (filter->CanProcessMemoryThreadSafe(buffer, size))
 			return true;
-	}
 
 	return false;
 }

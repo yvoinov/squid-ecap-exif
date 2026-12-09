@@ -120,16 +120,14 @@ libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(const st
 			<< "creating runtime metadata filter for "
 			<< octet_stream << " mime type";
 
-		return libecap::shared_ptr<MetadataFilter>(
-			new RuntimeMetadataFilter());
+		return libecap::shared_ptr<MetadataFilter>(new RuntimeMetadataFilter());
 	}
 
 	const auto& filters = GetFilterRegistry().GetFilters();
 
-	for (const auto& filter : filters) {
+	for (const auto& filter : filters)
 		if (filter->IsMimeTypeSupported(mime_type))
 			return filter;
-	}
 
 	if (IsMimeTypeExcluded(mime_type))
 		return libecap::shared_ptr<MetadataFilter>();
@@ -160,10 +158,9 @@ bool MetadataFilterFactory::IsMimeTypeSupported(const std::string& mime_type)
 
 	const auto& filters = GetFilterRegistry().GetFilters();
 
-	for (const auto& filter : filters) {
+	for (const auto& filter : filters)
 		if (filter->IsMimeTypeSupported(mime_type))
 			return true;
-	}
 
 	return !IsMimeTypeExcluded(mime_type);
 }

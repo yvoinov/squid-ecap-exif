@@ -38,16 +38,14 @@ bool IsType(const std::uint8_t* type, const char* name)
 
 bool ReadAtom(const std::uint8_t* data, std::size_t remaining, Atom& atom)
 {
-	if (remaining < 8)
-		return false;
+	if (remaining < 8) return false;
 
 	const std::uint32_t size32 = ReadBE32(data);
 	atom.header_size = 8;
 	std::uint64_t size = size32;
 
 	if (size32 == 1) {
-		if (remaining < 16)
-			return false;
+		if (remaining < 16) return false;
 		atom.header_size = 16;
 		size = ReadBE64(data + 8);
 	} else if (size32 == 0) {
@@ -55,8 +53,7 @@ bool ReadAtom(const std::uint8_t* data, std::size_t remaining, Atom& atom)
 	}
 
 	if (IsType(data + 4, "uuid")) {
-		if (remaining < atom.header_size + 16)
-			return false;
+		if (remaining < atom.header_size + 16) return false;
 		atom.header_size += 16;
 	}
 
@@ -92,12 +89,9 @@ void ProcessMetadataFields(std::uint8_t* data, const Atom& atom, bool modify)
 
 		const std::uint8_t version = data[8];
 		std::size_t time_size = 0;
-		if (version == 0)
-			time_size = 8;
-		else if (version == 1)
-			time_size = 16;
-		else
-			return;
+		if (version == 0) time_size = 8;
+		else if (version == 1) time_size = 16;
+		else return;
 
 		if (atom.size < 12 + time_size)
 			throw ExifAdapter::MetadataFilter::Exception(
@@ -186,11 +180,9 @@ bool IsFtypSupported(const std::uint8_t* data, std::size_t size)
 
 	const std::size_t brands_offset = atom.header_size;
 	const std::size_t brands_size = atom.size - brands_offset;
-	if (brands_size < 8 || (brands_size - 8) % 4 != 0)
-		return false;
+	if (brands_size < 8 || (brands_size - 8) % 4 != 0) return false;
 
-	if (!IsValidBrand(data + brands_offset))
-		return false;
+	if (!IsValidBrand(data + brands_offset)) return false;
 
 	for (std::size_t offset = 8; offset < brands_size; offset += 4)
 		if (!IsValidBrand(data + brands_offset + offset))
@@ -242,8 +234,7 @@ void Mp4MetadataFilter::ProcessFile(const std::string& path)
 	}
 
 	const std::size_t file_size = static_cast<std::size_t>(statbuf.st_size);
-	void* mapping = ::mmap(nullptr, file_size,
-		PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	void* mapping = ::mmap(nullptr, file_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	const int map_error = errno;
 	::close(fd);
 	if (mapping == MAP_FAILED)
@@ -292,8 +283,7 @@ void Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer,
 bool Mp4MetadataFilter::CanProcess(const std::string& path) const
 {
 	const int fd = ::open(path.c_str(), O_RDONLY);
-	if (fd == -1)
-		return false;
+	if (fd == -1) return false;
 
 	struct stat statbuf;
 	if (::fstat(fd, &statbuf) == -1 || statbuf.st_size < 16 ||
@@ -306,8 +296,7 @@ bool Mp4MetadataFilter::CanProcess(const std::string& path) const
 	const std::size_t file_size = static_cast<std::size_t>(statbuf.st_size);
 	void* mapping = ::mmap(nullptr, file_size, PROT_READ, MAP_PRIVATE, fd, 0);
 	::close(fd);
-	if (mapping == MAP_FAILED)
-		return false;
+	if (mapping == MAP_FAILED) return false;
 
 	const bool supported = IsFtypSupported(
 		static_cast<const std::uint8_t*>(mapping), file_size);

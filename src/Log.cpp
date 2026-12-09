@@ -49,9 +49,8 @@ Log::~Log() {
 			std::lock_guard<std::mutex> lock(pending_mutex);
 			pending_messages.emplace_back(verbosity, worker_stream.str());
 		}
-	} else if (debug_stream) {
+	} else if (debug_stream)
 		libecap::MyHost().closeDebug(debug_stream);
-	}
 }
 
 //------------------------------------------------------------------------------

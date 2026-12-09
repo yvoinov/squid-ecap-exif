@@ -67,8 +67,7 @@ bool Mp3MetadataFilter::CanProcess(const std::string& path) const
 				return true;
 		}
 
-		if (stream.length() < 32)
-			return false;
+		if (stream.length() < 32) return false;
 
 		stream.seek(-32, TagLib::IOStream::End);
 		TagLib::ByteVector ape_footer = stream.readBlock(8);

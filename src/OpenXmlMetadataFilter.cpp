@@ -37,13 +37,10 @@ void OpenXmlMetadataFilter::ProcessFile(const std::string& path)
 
 		zip_source_t* metadata_source = nullptr;
 		const zip_int64_t core_xml_index = zip_name_locate(
-			archive,
-			"docProps/core.xml",
-			ZIP_FL_NOCASE);
+			archive, "docProps/core.xml", ZIP_FL_NOCASE);
 		if (core_xml_index >= 0) {
 			metadata_source = zip_source_buffer(
-				archive, core_xml_data,
-				std::strlen(core_xml_data), 0);
+				archive, core_xml_data,	std::strlen(core_xml_data), 0);
 			if (!metadata_source)
 				throw MetadataFilter::Exception("Failed to create metadata source");
 

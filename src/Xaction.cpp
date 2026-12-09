@@ -41,8 +41,7 @@ std::uint64_t GetCurrentTime()
 
 bool ParseContentLength(const libecap::Area& value, std::uint64_t& length)
 {
-	if (!value.start || value.size == 0)
-		return false;
+	if (!value.start || value.size == 0) return false;
 
 	const char* position = value.start;
 	const char* const end = position + value.size;
@@ -60,11 +59,9 @@ bool ParseContentLength(const libecap::Area& value, std::uint64_t& length)
 
 	while (position != end &&
 		*position >= '0' && *position <= '9') {
-		const std::uint64_t digit =
-			static_cast<std::uint64_t>(*position - '0');
+		const std::uint64_t digit = static_cast<std::uint64_t>(*position - '0');
 
-		if (parsed_length > (max_length - digit) / 10)
-			return false;
+		if (parsed_length > (max_length - digit) / 10) return false;
 
 		parsed_length = parsed_length * 10 + digit;
 		++position;
@@ -287,8 +284,7 @@ void Xaction::resume()
 		return;
 	}
 
-	libecap::shared_ptr<libecap::Message> adapted =
-		hostx->virgin().clone();
+	libecap::shared_ptr<libecap::Message> adapted =	hostx->virgin().clone();
 
 	Must(adapted != 0);
 
@@ -357,8 +353,7 @@ libecap::Area Xaction::abContent(libecap::size_type offset, libecap::size_type s
 		<< "abContent offset: " << offset
 		<< " size: " << size;
 
-	const libecap::size_type corrected_size =
-		std::min(size, max_ab_content_size);
+	const libecap::size_type corrected_size = std::min(size, max_ab_content_size);
 
 	return content->Read(offset, corrected_size);
 }
@@ -393,8 +388,7 @@ void Xaction::noteVbContentDone(bool at_end)
 		return;
 	}
 
-	if (!service->enqueue(self.lock()))
-		hostx->useVirgin();
+	if (!service->enqueue(self.lock())) hostx->useVirgin();
 }
 
 //------------------------------------------------------------------------------
@@ -460,14 +454,11 @@ void Xaction::createAdaptedContentIo(const std::string& content_type)
 			<< "no content length";
 	}
 	else {
-		const libecap::Area area =
-			header.value(libecap::headerContentLength);
+		const libecap::Area area = header.value(libecap::headerContentLength);
 
-		if (ParseContentLength(area, length))
-			length_found = true;
-		else
-			Log(libecap::flXaction | libecap::ilDebug)
-				<< "malformed content length";
+		if (ParseContentLength(area, length)) length_found = true;
+		else Log(libecap::flXaction | libecap::ilDebug)
+			<< "malformed content length";
 	}
 
 	if (length_found) {
@@ -475,12 +466,9 @@ void Xaction::createAdaptedContentIo(const std::string& content_type)
 			!filter || filter->SupportsInMemoryProcessing();
 
 		content = ContentIOFactory::CreateContentIO(
-			content_type, length,
-			can_be_stored_in_memory);
+			content_type, length, can_be_stored_in_memory);
 	}
-	else {
-		content = ContentIOFactory::CreateContentIO(content_type);
-	}
+	else content = ContentIOFactory::CreateContentIO(content_type);
 
 	Must(content);
 }

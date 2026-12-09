@@ -28,10 +28,7 @@ private:
 
 	class FormData;
 
-	libecap::size_type FindString(
-		const char* start,
-		libecap::size_type size,
-		const std::string& to_find) const;
+	libecap::size_type FindString(const char* start, libecap::size_type size, const std::string& to_find) const;
 	void ParseHeaders(const char* start, libecap::size_type size);
 	void AppendData(const char* start, libecap::size_type size);
 	std::string GetContentTypeFromHeaders(const std::string& headers);

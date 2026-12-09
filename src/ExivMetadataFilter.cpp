@@ -40,7 +40,7 @@ public:
 
 		if (statbuf.st_size <= 0 ||
 			static_cast<std::uintmax_t>(statbuf.st_size) >
-				static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max()) ||
+			static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max()) ||
 			statbuf.st_size > std::numeric_limits<long>::max()) {
 			::close(fd);
 			fd = -1;
@@ -92,8 +92,7 @@ private:
 
 class MappedOutput {
 public:
-	explicit MappedOutput(const std::string& path)
-		: filename(path + ".exiv-XXXXXX"), fd(-1) {
+	explicit MappedOutput(const std::string& path) : filename(path + ".exiv-XXXXXX"), fd(-1) {
 		fd = ::mkstemp(&filename[0]);
 		if (fd == -1)
 			throw MetadataFilter::Exception(

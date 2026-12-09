@@ -19,10 +19,9 @@
 
 static void StripMetadata(PoDoFo::PdfMemDocument* document)
 {
-	if (auto* metadata = document->GetMetadata()) {
+	if (auto* metadata = document->GetMetadata())
 		if (auto* stream = metadata->GetStream())
 			stream->Set("");
-	}
 
 	if (auto* info = document->GetInfo()) {
 		const PoDoFo::PdfString empty;
@@ -209,8 +208,7 @@ void PdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type*
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "applying filter to pdf memory area";
 
-	if (buffer == nullptr || size == nullptr ||
-		*buffer == nullptr || *size == 0)
+	if (buffer == nullptr || size == nullptr || *buffer == nullptr || *size == 0)
 		throw MetadataFilter::Exception("Invalid input buffer");
 
 	try {

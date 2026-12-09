@@ -22,10 +22,8 @@ public:
 		std::string headers,
 		libecap::shared_ptr<ContentIO> content,
 		libecap::shared_ptr<MetadataFilter> filter)
-		: headers(std::move(headers)),
-		  headers_with_crlf(CRLF + this->headers),
-		  content(std::move(content)),
-		  filter(std::move(filter)) {}
+		: headers(std::move(headers)), headers_with_crlf(CRLF + this->headers),
+		  content(std::move(content)), filter(std::move(filter)) {}
 
 	libecap::size_type GetLength()
 	{
@@ -73,8 +71,7 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 				{
 					const libecap::size_type boundary_pos =
 						FindString(data.start + processed,
-						data.size - processed,
-						boundary);
+						data.size - processed, boundary);
 					if (boundary_pos != std::numeric_limits<libecap::size_type>::max()) {
 						processed += boundary_pos + boundary.size() + 2;
 						parse_state = PARSE_HEADERS;
@@ -86,8 +83,7 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 				{
 					const libecap::size_type crlfcrlf_pos =
 						FindString(data.start + processed,
-						data.size - processed,
-						CRLF + CRLF);
+						data.size - processed, CRLF + CRLF);
 					if (crlfcrlf_pos != std::numeric_limits<libecap::size_type>::max()) {
 						ParseHeaders(data.start + processed,
 						crlfcrlf_pos + CRLF.size() * 2);
@@ -101,8 +97,7 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 				{
 					const libecap::size_type boundary_pos =
 						FindString(data.start + processed,
-						data.size - processed,
-						boundary);
+						data.size - processed, boundary);
 					if (boundary_pos != std::numeric_limits<libecap::size_type>::max()) {
 						if (boundary_pos >= CRLF.size())
 							AppendData(data.start + processed,
@@ -162,27 +157,23 @@ libecap::Area MultipartContentIO::Read(libecap::size_type offset, libecap::size_
 		return true;
 	};
 
-	if (read_string(boundary))
-		return result;
+	if (read_string(boundary)) return result;
 
 	for (const auto& form_data : fields) {
 		if (read_string(form_data->headers_with_crlf))
 			return result;
 
-		const libecap::size_type content_size =
-			form_data->content->GetLength();
+		const libecap::size_type content_size =	form_data->content->GetLength();
 
 		if (real_offset < content_size)
 			return form_data->content->Read(real_offset, size);
 
 		real_offset -= content_size;
 
-		if (read_string(boundary_with_crlf))
-			return result;
+		if (read_string(boundary_with_crlf)) return result;
 	}
 
-	if (read_string(TRAILER))
-		return result;
+	if (read_string(TRAILER)) return result;
 
 	return libecap::Area();
 }
@@ -221,10 +212,7 @@ std::uint64_t MultipartContentIO::GetLength() const
 }
 
 //------------------------------------------------------------------------------
-libecap::size_type MultipartContentIO::FindString(
-	const char* start,
-	libecap::size_type size,
-	const std::string& to_find) const
+libecap::size_type MultipartContentIO::FindString(const char* start, libecap::size_type size, const std::string& to_find) const
 {
 	if (to_find.empty() || size < to_find.size())
 		return std::numeric_limits<libecap::size_type>::max();
@@ -278,14 +266,12 @@ std::string MultipartContentIO::GetContentTypeFromHeaders(const std::string& hea
 	static const std::string content_type_header = "Content-Type: ";
 
 	const std::size_t header_pos = headers.find(content_type_header);
-	if (header_pos == std::string::npos)
-		return {};
+	if (header_pos == std::string::npos) return {};
 
 	const std::size_t value_pos = header_pos + content_type_header.size();
 	const std::size_t eol_pos = headers.find("\r\n", value_pos);
 
-	if (eol_pos == std::string::npos)
-		return {};
+	if (eol_pos == std::string::npos) return {};
 
 	return headers.substr(value_pos, eol_pos - value_pos);
 }

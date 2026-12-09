@@ -263,8 +263,7 @@ void MappedTagLibStream::Resize(std::size_t new_size)
 }
 
 //------------------------------------------------------------------------------
-void MappedTagLibStream::Insert(
-	const char* data, std::size_t data_size,
+void MappedTagLibStream::Insert(const char* data, std::size_t data_size,
 	std::size_t start, std::size_t replace)
 {
 	if (read_only || start > size || replace > size - start)

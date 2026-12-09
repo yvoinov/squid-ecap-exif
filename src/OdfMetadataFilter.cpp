@@ -36,25 +36,17 @@ void OdfMetadataFilter::ProcessFile(const std::string& path)
 			throw MetadataFilter::Exception("Not a odf file");
 
 		const zip_int64_t meta_xml_index = zip_name_locate(
-			archive,
-			"meta.xml",
-			ZIP_FL_NOCASE);
+			archive, "meta.xml", ZIP_FL_NOCASE);
 		if (meta_xml_index < 0)
 			throw MetadataFilter::Exception("Failed to locate metadata entry");
 
 		zip_source_t* metadata_source = zip_source_buffer(
-			archive,
-			meta_xml_data,
-			std::strlen(meta_xml_data),
-			0);
+			archive, meta_xml_data,	std::strlen(meta_xml_data), 0);
 		if (!metadata_source)
 			throw MetadataFilter::Exception("Failed to create metadata source");
 
 		if (zip_file_replace(
-				archive,
-				static_cast<zip_uint64_t>(meta_xml_index),
-				metadata_source,
-				0) == -1) {
+				archive, static_cast<zip_uint64_t>(meta_xml_index), metadata_source, 0) == -1) {
 			zip_source_free(metadata_source);
 			throw MetadataFilter::Exception("Failed to replace meta.xml file");
 		}
@@ -104,27 +96,21 @@ bool OdfMetadataFilter::SupportsInMemoryProcessing() const
 bool OdfMetadataFilter::CanProcess(zip_t* archive) const
 {
 	zip_file_t* mimetype_file = zip_fopen(
-		archive,
-		"mimetype",
-		ZIP_FL_NOCASE);
+		archive, "mimetype", ZIP_FL_NOCASE);
 
 	if (!mimetype_file) return false;
 
 	std::array<char, 100> buffer = {};
 
 	const zip_int64_t bytes_read = zip_fread(
-		mimetype_file,
-		buffer.data(),
-		buffer.size());
+		mimetype_file, buffer.data(), buffer.size());
 
 	const int close_result = zip_fclose(mimetype_file);
 
-	if (bytes_read < 0 || close_result < 0)
-		return false;
+	if (bytes_read < 0 || close_result < 0)	return false;
 
 	const std::string mimetype(
-		buffer.data(),
-		static_cast<std::size_t>(bytes_read));
+		buffer.data(), static_cast<std::size_t>(bytes_read));
 
 	return IsMimeTypeSupported(mimetype);
 }
