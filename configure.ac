@@ -52,9 +52,7 @@ AC_CONFIG_HEADERS(src/autoconf.h)
 AM_INIT_AUTOMAKE([subdir-objects])
 AM_MAINTAINER_MODE
 
-m4_ifdef([AM_PROG_AR], [AM_PROG_AR])
-
-LT_INIT
+LT_INIT([disable-static])
 
 dnl http://www.gnu.org/savannah-checkouts/gnu/autoconf/manual/autoconf-2.69/html_node/C_002b_002b-Compiler.html
 : ${CXXFLAGS=""}

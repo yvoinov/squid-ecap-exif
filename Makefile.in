@@ -164,14 +164,14 @@ am__define_uniq_tagged_files = \
   unique=`for i in $$list; do \
     if test -f "$$i"; then echo $$i; else echo $(srcdir)/$$i; fi; \
   done | $(am__uniquify_input)`
-am__DIST_COMMON = $(srcdir)/Makefile.in $(top_srcdir)/cfgaux/ar-lib \
-	$(top_srcdir)/cfgaux/compile $(top_srcdir)/cfgaux/config.guess \
+am__DIST_COMMON = $(srcdir)/Makefile.in $(top_srcdir)/cfgaux/compile \
+	$(top_srcdir)/cfgaux/config.guess \
 	$(top_srcdir)/cfgaux/config.sub \
 	$(top_srcdir)/cfgaux/install-sh $(top_srcdir)/cfgaux/ltmain.sh \
 	$(top_srcdir)/cfgaux/missing AUTHORS COPYING ChangeLog INSTALL \
 	NEWS README cfgaux/ar-lib cfgaux/compile cfgaux/config.guess \
-	cfgaux/config.sub cfgaux/depcomp cfgaux/install-sh \
-	cfgaux/ltmain.sh cfgaux/missing
+	cfgaux/config.sub cfgaux/install-sh cfgaux/ltmain.sh \
+	cfgaux/missing
 DISTFILES = $(DIST_COMMON) $(DIST_SOURCES) $(TEXINFOS) $(EXTRA_DIST)
 distdir = $(PACKAGE)-$(VERSION)
 top_distdir = $(distdir)
