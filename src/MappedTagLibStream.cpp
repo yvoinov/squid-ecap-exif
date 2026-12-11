@@ -70,16 +70,15 @@ TagLib::FileName MappedTagLibStream::name() const
 TagLib::ByteVector MappedTagLibStream::readBlock(std::size_t length)
 {
 	const std::size_t available = position < size ? size - position : 0;
-	const std::size_t count = std::min(
-		std::min(length, available),
+	const std::size_t bytes_to_read = std::min(std::min(length, available),
 		static_cast<std::size_t>(std::numeric_limits<unsigned int>::max()));
-	if (count == 0)
+	if (bytes_to_read == 0)
 		return TagLib::ByteVector();
 
 	TagLib::ByteVector result(
 		static_cast<const char*>(mapping) + position,
-		static_cast<unsigned int>(count));
-	position += count;
+		static_cast<unsigned int>(bytes_to_read));
+	position += bytes_to_read;
 	return result;
 }
 

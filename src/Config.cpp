@@ -138,7 +138,7 @@ void Config::SetWorkerCount(const std::string& value)
 	if (value.empty())
 		throw libecap::TextException("EXIF-eCAP: invalid workers value");
 
-	std::size_t count = 0;
+	std::size_t parsed_worker_count = 0;
 
 	for (const char c : value) {
 		if (c < '0' || c > '9')
@@ -146,15 +146,15 @@ void Config::SetWorkerCount(const std::string& value)
 
 		const std::size_t digit = static_cast<std::size_t>(c - '0');
 
-		if (count > (std::numeric_limits<std::size_t>::max() - digit) / 10)
+		if (parsed_worker_count > (std::numeric_limits<std::size_t>::max() - digit) / 10)
 			throw libecap::TextException("EXIF-eCAP: invalid workers value");
 
-		count = count * 10 + digit;
+		parsed_worker_count = parsed_worker_count * 10 + digit;
 	}
 
-	if (count == 0 || count > max_worker_count)
+	if (parsed_worker_count == 0 || parsed_worker_count > max_worker_count)
 		throw libecap::TextException("EXIF-eCAP: workers must be between 1 and " +
 			std::to_string(max_worker_count));
 
-	worker_count = count;
+	worker_count = parsed_worker_count;
 }

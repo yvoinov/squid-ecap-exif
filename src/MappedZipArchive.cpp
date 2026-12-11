@@ -140,14 +140,14 @@ zip_int64_t SourceCallback(
 			case ZIP_SOURCE_READ: {
 				const std::size_t available = state->read_position < state->input_size ?
 					state->input_size - state->read_position : 0;
-				const std::size_t count = static_cast<std::size_t>(
+				const std::size_t bytes_read = static_cast<std::size_t>(
 					std::min<zip_uint64_t>(length, available));
-				if (count != 0)
+				if (bytes_read != 0)
 					std::memcpy(data,
 						static_cast<const char*>(state->input_mapping) + state->read_position,
-						count);
-				state->read_position += count;
-				return static_cast<zip_int64_t>(count);
+						bytes_read);
+				state->read_position += bytes_read;
+				return static_cast<zip_int64_t>(bytes_read);
 			}
 
 			case ZIP_SOURCE_CLOSE:
