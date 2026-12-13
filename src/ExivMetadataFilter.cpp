@@ -116,8 +116,7 @@ public:
 			throw MetadataFilter::Exception(
 				std::string("Failed to size image output: ") + std::strerror(errno));
 
-		void* mapping = ::mmap(nullptr, size,
-			PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+		void* mapping = ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 		if (mapping == MAP_FAILED)
 			throw MetadataFilter::Exception(
 				std::string("Failed to map image output: ") + std::strerror(errno));

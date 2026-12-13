@@ -65,7 +65,6 @@ void Config::visit(
 	else if (name == "workers")
 		SetWorkerCount(value);
 	else if (name == "exclude_types") {
-		std::vector<std::string> types;
 		excluded_types = split(value, ';');
 	} else if (name.assignedHostId()) {}
 	else {

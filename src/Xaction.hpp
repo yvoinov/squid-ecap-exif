@@ -44,7 +44,7 @@ public:
 
 private:
 	bool shouldProcess(const std::string& content_type) const;
-	void createAdaptedContentIo(const std::string& content_type);
+	bool createAdaptedContentIo(const std::string& content_type);
 	std::string getContentType() const;
 	void stopVb();
 

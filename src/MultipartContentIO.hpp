@@ -9,7 +9,8 @@ namespace ExifAdapter {
 
 class MultipartContentIO : public ContentIO {
 public:
-	MultipartContentIO(const std::string& content_type, libecap::size_type content_length);
+	MultipartContentIO(const std::string& content_type,
+		libecap::size_type content_length, bool can_be_stored_in_memory);
 	~MultipartContentIO();
 
 	libecap::size_type Write(const libecap::Area& data);
@@ -18,6 +19,7 @@ public:
 	libecap::Area Read(libecap::size_type offset, libecap::size_type size);
 	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter);
 	std::uint64_t GetLength() const;
+	bool IsComplete() const;
 
 private:
 	enum ParseState {
@@ -28,7 +30,6 @@ private:
 
 	class FormData;
 
-	libecap::size_type FindString(const char* start, libecap::size_type size, const std::string& to_find) const;
 	void ParseHeaders(const char* start, libecap::size_type size);
 	void AppendData(const char* start, libecap::size_type size);
 	std::string GetContentTypeFromHeaders(const std::string& headers);
@@ -37,6 +38,7 @@ private:
 	std::string boundary;
 	std::string boundary_with_crlf;
 	libecap::size_type content_length;
+	bool can_be_stored_in_memory;
 
 	std::list<libecap::shared_ptr<FormData>> fields;
 

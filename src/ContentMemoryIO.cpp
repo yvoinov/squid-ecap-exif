@@ -14,7 +14,9 @@ using namespace ExifAdapter;
 
 //------------------------------------------------------------------------------
 ContentMemoryIO::ContentMemoryIO(libecap::size_type expected_size)
-	: size(expected_size) , offset(0) , written(0) {
+	: buffer(nullptr), size(expected_size), offset(0), written(0) {
+	if (expected_size == 0) return;
+
 	buffer = static_cast<std::uint8_t*>(std::malloc(expected_size));
 	if (!buffer) throw libecap::TextException("Failed to allocate memory");
 	std::memset(buffer, 0, expected_size);
@@ -28,6 +30,8 @@ ContentMemoryIO::~ContentMemoryIO() {
 //------------------------------------------------------------------------------
 libecap::size_type ContentMemoryIO::Write(const libecap::Area& data)
 {
+	if (data.size == 0) return 0;
+
 	const libecap::size_type max_size =
 		std::numeric_limits<libecap::size_type>::max();
 	if (data.size > max_size - offset || data.size > max_size - written)
@@ -82,7 +86,10 @@ libecap::Area ContentMemoryIO::Read(libecap::size_type offset, libecap::size_typ
 //------------------------------------------------------------------------------
 void ContentMemoryIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter)
 {
-	if (!filter) return;
+	if (!filter || written == 0) return;
+
+	if (!filter->CanProcessMemoryThreadSafe(buffer, written))
+		return;
 
 	libecap::size_type size = this->written;
 	filter->ProcessMemoryThreadSafe(&buffer, &size);

@@ -1,6 +1,7 @@
 #include "MultipartContentIO.hpp"
 
-#include <stdexcept>
+#include <algorithm>
+#include <cctype>
 #include <limits>
 #include <utility>
 
@@ -11,6 +12,8 @@
 #include "MetadataFilterFactory.hpp"
 
 static const std::string CRLF("\r\n");
+static const std::string HEADER_END("\r\n\r\n");
+static const std::string CLOSING("--");
 static const std::string TRAILER("--\r\n");
 
 using namespace ExifAdapter;
@@ -18,39 +21,100 @@ using namespace ExifAdapter;
 //------------------------------------------------------------------------------
 class MultipartContentIO::FormData {
 public:
-	FormData(
-		std::string headers,
+	FormData() : parser_state(true), finished(false) {}
+
+	FormData(std::string headers,
 		libecap::shared_ptr<ContentIO> content,
 		libecap::shared_ptr<MetadataFilter> filter)
 		: headers(std::move(headers)), headers_with_crlf(CRLF + this->headers),
-		  content(std::move(content)), filter(std::move(filter)) {}
+		  content(std::move(content)), filter(std::move(filter)),
+		  parser_state(false), finished(false) {}
 
 	libecap::size_type GetLength()
 	{
 		return headers.length() + content->GetLength();
-        }
+	}
 
 	const std::string headers;
 	const std::string headers_with_crlf;
 	libecap::shared_ptr<ContentIO> content;
 	libecap::shared_ptr<MetadataFilter> filter;
+	std::string pending;
+	bool parser_state;
+	bool finished;
 };
 
 //------------------------------------------------------------------------------
-MultipartContentIO::MultipartContentIO(
-	const std::string& content_type, libecap::size_type content_length)
+MultipartContentIO::MultipartContentIO(const std::string& content_type,
+	libecap::size_type content_length, bool can_be_stored_in_memory)
 	: parse_state(LOOK_FOR_BOUNDARY), content_length(content_length),
-	offset(0) {
-	const std::string boundary_key = "boundary=";
-	std::size_t pos = content_type.find(boundary_key);
-	if (pos == std::string::npos) {
+	  can_be_stored_in_memory(can_be_stored_in_memory), offset(0) {
+	// The first entry stores parser state and is not a multipart field.
+	fields.emplace_back(libecap::shared_ptr<FormData>(new FormData()));
+
+	std::size_t pos = content_type.find(';');
+	while (pos != std::string::npos) {
+		const std::size_t parameter_begin = pos + 1;
+		const std::size_t parameter_end = content_type.find(';', parameter_begin);
+		const std::size_t end = parameter_end == std::string::npos ?
+			content_type.size() : parameter_end;
+		const std::size_t equal = content_type.find('=', parameter_begin);
+
+		if (equal != std::string::npos && equal < end) {
+			std::size_t name_begin = parameter_begin;
+			while (name_begin < equal &&
+				(content_type[name_begin] == ' ' || content_type[name_begin] == '\t'))
+				++name_begin;
+
+			std::size_t name_end = equal;
+			while (name_end > name_begin &&
+				(content_type[name_end - 1] == ' ' || content_type[name_end - 1] == '\t'))
+				--name_end;
+
+			static const std::string boundary_name = "boundary";
+			if (name_end - name_begin == boundary_name.size()) {
+				bool matches = true;
+				for (std::size_t i = 0; i < boundary_name.size(); ++i)
+					if (static_cast<char>(std::tolower(static_cast<unsigned char>(
+						content_type[name_begin + i]))) != boundary_name[i]) {
+						matches = false;
+						break;
+					}
+
+				if (matches) {
+					std::size_t value_begin = equal + 1;
+					while (value_begin < end &&
+						(content_type[value_begin] == ' ' || content_type[value_begin] == '\t'))
+						++value_begin;
+
+					std::size_t value_end = end;
+					while (value_end > value_begin &&
+						(content_type[value_end - 1] == ' ' || content_type[value_end - 1] == '\t'))
+						--value_end;
+
+					if (value_end > value_begin && content_type[value_begin] == '"' &&
+						content_type[value_end - 1] == '"') {
+						++value_begin;
+						--value_end;
+					}
+
+					if (value_begin < value_end)
+						boundary = std::string("--") +
+							content_type.substr(value_begin, value_end - value_begin);
+					break;
+				}
+			}
+		}
+
+		pos = parameter_end;
+	}
+
+	if (boundary.empty()) {
 		std::string msg = "boundary not found";
 		Log(libecap::flXaction | libecap::ilNormal) << msg;
 		throw libecap::TextException(msg);
 	}
-	pos += boundary_key.length();
 
-	boundary = std::string("--") + content_type.substr(pos);
 	boundary_with_crlf = CRLF + boundary;
 }
 
@@ -60,62 +124,124 @@ MultipartContentIO::~MultipartContentIO() {}
 //------------------------------------------------------------------------------
 libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 {
-	bool repeat = false;
-	libecap::size_type processed = 0;
+	FormData& parser = *fields.front();
+	if (parser.finished) return data.size;
 
-	do {
-		repeat = false;
+	if (data.size)
+		parser.pending.append(data.start, data.size);
 
+	for (;;) {
 		switch (parse_state) {
 			case LOOK_FOR_BOUNDARY:
 				{
-					const libecap::size_type boundary_pos =
-						FindString(data.start + processed,
-						data.size - processed, boundary);
-					if (boundary_pos != std::numeric_limits<libecap::size_type>::max()) {
-						processed += boundary_pos + boundary.size() + 2;
-						parse_state = PARSE_HEADERS;
-						repeat = true;
+					const std::size_t pos = parser.pending.find(boundary);
+					if (pos == std::string::npos) {
+						std::size_t keep = std::min(
+							parser.pending.size(), boundary.size() - 1);
+						while (keep && parser.pending.compare(
+							parser.pending.size() - keep, keep,
+							boundary, 0, keep) != 0)
+							--keep;
+						parser.pending.erase(0, parser.pending.size() - keep);
+						return data.size;
 					}
-					break;
-			        }
+
+					const std::size_t suffix = pos + boundary.size();
+					if (parser.pending.size() - suffix < 2) {
+						parser.pending.erase(0, pos);
+						return data.size;
+					}
+
+					const std::string delimiter = parser.pending.substr(suffix, 2);
+					if (delimiter == CLOSING) {
+						if (parser.pending.size() - suffix - 2 < CRLF.size())
+							return data.size;
+						if (parser.pending.compare(suffix + 2, CRLF.size(), CRLF) == 0) {
+							parser.pending.clear();
+							parser.finished = true;
+							return data.size;
+						}
+					}
+					if (delimiter != CRLF) {
+						parser.pending.erase(0, pos + 1);
+						continue;
+					}
+
+					parser.pending.erase(0, suffix + 2);
+					parse_state = PARSE_HEADERS;
+					continue;
+				}
 			case PARSE_HEADERS:
 				{
-					const libecap::size_type crlfcrlf_pos =
-						FindString(data.start + processed,
-						data.size - processed, CRLF + CRLF);
-					if (crlfcrlf_pos != std::numeric_limits<libecap::size_type>::max()) {
-						ParseHeaders(data.start + processed,
-						crlfcrlf_pos + CRLF.size() * 2);
-						processed += crlfcrlf_pos + CRLF.size() * 2;
-						parse_state = PROCESS_DATA;
-						repeat = true;
-					}
-					break;
+					const std::size_t pos = parser.pending.find(HEADER_END);
+					if (pos == std::string::npos)
+						return data.size;
+
+					const std::size_t headers_size = pos + CRLF.size() * 2;
+					ParseHeaders(parser.pending.data(), headers_size);
+					parser.pending.erase(0, headers_size);
+					parse_state = PROCESS_DATA;
+					continue;
 				}
 			case PROCESS_DATA:
 				{
-					const libecap::size_type boundary_pos =
-						FindString(data.start + processed,
-						data.size - processed, boundary);
-					if (boundary_pos != std::numeric_limits<libecap::size_type>::max()) {
-						if (boundary_pos >= CRLF.size())
-							AppendData(data.start + processed,
-								boundary_pos - CRLF.size());
-						processed += boundary_pos;
-						parse_state = LOOK_FOR_BOUNDARY;
-						repeat = true;
-					} else {
-						AppendData(data.start + processed,
-						data.size - processed);
-						processed = data.size;
-					}
-					break;
-	        		}
-		};
-	} while (repeat);
+					const std::size_t pos = parser.pending.find(boundary_with_crlf);
+					if (pos == std::string::npos) {
+						std::size_t keep = std::min(
+							parser.pending.size(), boundary_with_crlf.size() - 1);
+						while (keep && parser.pending.compare(
+							parser.pending.size() - keep, keep,
+							boundary_with_crlf, 0, keep) != 0)
+							--keep;
 
-	return processed;
+						const std::size_t append_size = parser.pending.size() - keep;
+						if (append_size)
+							AppendData(parser.pending.data(), append_size);
+						parser.pending.erase(0, append_size);
+						return data.size;
+					}
+
+					const std::size_t suffix = pos + boundary_with_crlf.size();
+					if (parser.pending.size() - suffix < 2) {
+						if (pos)
+							AppendData(parser.pending.data(), pos);
+						parser.pending.erase(0, pos);
+						return data.size;
+					}
+
+					const std::string delimiter = parser.pending.substr(suffix, 2);
+					if (delimiter == CLOSING) {
+						if (parser.pending.size() - suffix - 2 < CRLF.size()) {
+							if (pos)
+								AppendData(parser.pending.data(), pos);
+							parser.pending.erase(0, pos);
+							return data.size;
+						}
+						if (parser.pending.compare(suffix + 2, CRLF.size(), CRLF) != 0) {
+							AppendData(parser.pending.data(), pos + 1);
+							parser.pending.erase(0, pos + 1);
+							continue;
+						}
+					} else if (delimiter != CRLF) {
+						AppendData(parser.pending.data(), pos + 1);
+						parser.pending.erase(0, pos + 1);
+						continue;
+					}
+
+					if (pos)
+						AppendData(parser.pending.data(), pos);
+					parser.pending.erase(0, suffix + 2);
+					if (delimiter == CLOSING) {
+						parser.pending.clear();
+						parser.finished = true;
+						return data.size;
+					}
+
+					parse_state = PARSE_HEADERS;
+					continue;
+				}
+		}
+	}
 }
 
 //------------------------------------------------------------------------------
@@ -130,7 +256,8 @@ void MultipartContentIO::ResetOffset()
 	offset = 0;
 
 	for (const auto& form_data : fields)
-		form_data->content->ResetOffset();
+		if (!form_data->parser_state)
+			form_data->content->ResetOffset();
 }
 
 //------------------------------------------------------------------------------
@@ -160,6 +287,7 @@ libecap::Area MultipartContentIO::Read(libecap::size_type offset, libecap::size_
 	if (read_string(boundary)) return result;
 
 	for (const auto& form_data : fields) {
+		if (form_data->parser_state) continue;
 		if (read_string(form_data->headers_with_crlf))
 			return result;
 
@@ -184,7 +312,7 @@ void MultipartContentIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& 
 	static_cast<void>(filter);
 
 	for (const auto& form_data : fields) {
-		if (!form_data->filter)	continue;
+		if (form_data->parser_state || !form_data->filter) continue;
 
 		try {
 			form_data->content->ApplyFilter(form_data->filter);
@@ -201,6 +329,7 @@ std::uint64_t MultipartContentIO::GetLength() const
 	std::uint64_t length = 0;
 
 	for (const auto& form_data : fields) {
+		if (form_data->parser_state) continue;
 		length += boundary.size() + CRLF.size();
 		length += form_data->GetLength();
 		length += CRLF.size();
@@ -212,22 +341,9 @@ std::uint64_t MultipartContentIO::GetLength() const
 }
 
 //------------------------------------------------------------------------------
-libecap::size_type MultipartContentIO::FindString(const char* start, libecap::size_type size, const std::string& to_find) const
+bool MultipartContentIO::IsComplete() const
 {
-	if (to_find.empty() || size < to_find.size())
-		return std::numeric_limits<libecap::size_type>::max();
-
-	for (std::size_t i = 0; i <= size - to_find.size(); ++i) {
-		std::size_t j = 0;
-
-		while (j < to_find.size() && start[i + j] == to_find[j])
-			++j;
-
-		if (j == to_find.size())
-			return static_cast<libecap::size_type>(i);
-	}
-
-	return std::numeric_limits<libecap::size_type>::max();
+	return fields.front()->finished;
 }
 
 //------------------------------------------------------------------------------
@@ -237,8 +353,8 @@ void MultipartContentIO::ParseHeaders(const char* data, libecap::size_type size)
 	const std::string content_type = GetContentTypeFromHeaders(headers);
 
 	auto filter = MetadataFilterFactory::CreateFilter(content_type);
-	const bool can_be_stored_in_memory =
-		!filter || filter->SupportsInMemoryProcessing();
+	const bool store_in_memory = can_be_stored_in_memory &&
+		(!filter || filter->SupportsInMemoryProcessing());
 
 	if (!filter)
 		Log(libecap::flXaction | libecap::ilDebug)
@@ -250,7 +366,8 @@ void MultipartContentIO::ParseHeaders(const char* data, libecap::size_type size)
 			ContentIOFactory::CreateContentIO(
 				content_type,
 				content_length,
-				can_be_stored_in_memory),
+				store_in_memory,
+				0),
 			std::move(filter))));
 }
 
@@ -263,15 +380,42 @@ void MultipartContentIO::AppendData(const char* data, libecap::size_type size)
 //------------------------------------------------------------------------------
 std::string MultipartContentIO::GetContentTypeFromHeaders(const std::string& headers)
 {
-	static const std::string content_type_header = "Content-Type: ";
+	std::size_t line_begin = 0;
 
-	const std::size_t header_pos = headers.find(content_type_header);
-	if (header_pos == std::string::npos) return {};
+	while (line_begin < headers.size()) {
+		const std::size_t line_end = headers.find(CRLF, line_begin);
+		if (line_end == std::string::npos) break;
 
-	const std::size_t value_pos = header_pos + content_type_header.size();
-	const std::size_t eol_pos = headers.find("\r\n", value_pos);
+		const std::size_t colon = headers.find(':', line_begin);
+		if (colon != std::string::npos && colon < line_end &&
+			colon - line_begin == 12) {
+			static const std::string content_type_name = "content-type";
+			bool matches = true;
+			for (std::size_t i = 0; i < content_type_name.size(); ++i)
+				if (static_cast<char>(std::tolower(
+					static_cast<unsigned char>(headers[line_begin + i]))) !=
+					content_type_name[i]) {
+					matches = false;
+					break;
+				}
 
-	if (eol_pos == std::string::npos) return {};
+			if (matches) {
+				std::size_t value_begin = colon + 1;
+				while (value_begin < line_end &&
+					(headers[value_begin] == ' ' || headers[value_begin] == '\t'))
+					++value_begin;
 
-	return headers.substr(value_pos, eol_pos - value_pos);
+				std::size_t value_end = line_end;
+				while (value_end > value_begin &&
+					(headers[value_end - 1] == ' ' || headers[value_end - 1] == '\t'))
+					--value_end;
+
+				return headers.substr(value_begin, value_end - value_begin);
+			}
+		}
+
+		line_begin = line_end + CRLF.size();
+	}
+
+	return {};
 }

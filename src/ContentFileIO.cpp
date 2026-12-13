@@ -261,6 +261,12 @@ void ContentFileIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filte
 	if (!filter)
 		return;
 
+	if (!filter->CanProcessFileThreadSafe(filename)) {
+		Log(libecap::flXaction | libecap::ilDebug)
+			<< "content does not match the selected metadata filter; bypassing filter";
+		return;
+	}
+
 	CloseFile();
 
 	std::string temporary_path = TransactionPath(filename);

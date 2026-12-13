@@ -1,4 +1,5 @@
 #include "Xaction.hpp"
+#include "MultipartContentIO.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -206,7 +207,13 @@ void Xaction::start()
 		return;
 	}
 
-	createAdaptedContentIo(content_type);
+	if (!createAdaptedContentIo(content_type)) {
+		libecap::host::Xaction* x = hostx;
+		hostx = nullptr;
+
+		x->useVirgin();
+		return;
+	}
 
 	receivingVb = OpState::opOn;
 	hostx->vbMake();
@@ -388,6 +395,13 @@ void Xaction::noteVbContentDone(bool at_end)
 		return;
 	}
 
+	if (!content->IsComplete()) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "incomplete multipart body; bypassing adaptation";
+		hostx->useVirgin();
+		return;
+	}
+
 	if (!service->enqueue(self.lock())) hostx->useVirgin();
 }
 
@@ -439,7 +453,7 @@ bool Xaction::shouldProcess(const std::string& content_type) const
 }
 
 //------------------------------------------------------------------------------
-void Xaction::createAdaptedContentIo(const std::string& content_type)
+bool Xaction::createAdaptedContentIo(const std::string& content_type)
 {
 	Must(!content);
 	Must(hostx);
@@ -462,6 +476,14 @@ void Xaction::createAdaptedContentIo(const std::string& content_type)
 	}
 
 	if (length_found) {
+		if (sizeof(libecap::size_type) < sizeof(length) &&
+			length > std::numeric_limits<libecap::size_type>::max()) {
+			Log(libecap::flXaction | libecap::ilNormal)
+				<< "content length exceeds libecap::size_type; "
+				<< "bypassing adaptation";
+			return false;
+		}
+
 		const bool can_be_stored_in_memory =
 			!filter || filter->SupportsInMemoryProcessing();
 
@@ -471,6 +493,7 @@ void Xaction::createAdaptedContentIo(const std::string& content_type)
 	else content = ContentIOFactory::CreateContentIO(content_type);
 
 	Must(content);
+	return true;
 }
 
 //------------------------------------------------------------------------------

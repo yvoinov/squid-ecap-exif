@@ -57,3 +57,10 @@
 * IMPROVEMENT: Updated OpenXML processing to clean core, application, and custom properties when present.
 * IMPROVEMENT: Improved PDF metadata cleanup by clearing additional fields only when populated.
 * IMPROVEMENT: Verified metadata removal and content preservation on representative MP3, MP4, ODT, DOCX, XLSX, and PDF files.
+
+12-14-2026
+==========
+* FIX: Fixed multipart parsing across fragmented input blocks, including split boundaries and headers.
+* FIX: Hardened MIME and multipart parsing, bounded multipart memory allocation, and completed RAW image type detection.
+* IMPROVEMENT: Bypass adaptation when Content-Length exceeds libecap::size_type on 32-bit platforms.
+* FIX: Bypass adaptation of incomplete multipart request bodies to prevent content truncation.

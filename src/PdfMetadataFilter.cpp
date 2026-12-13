@@ -109,6 +109,22 @@ private:
 	std::size_t size;
 };
 
+bool has_pdf_header(const char* data, std::size_t size)
+{
+	static const char header[] = "%PDF-";
+	const std::size_t header_size = sizeof(header) - 1;
+	const std::size_t scan_size = size < 1024 ? size : 1024;
+
+	if (!data || scan_size < header_size)
+		return false;
+
+	for (std::size_t i = 0; i <= scan_size - header_size; ++i)
+		if (std::memcmp(data + i, header, header_size) == 0)
+			return true;
+
+	return false;
+}
+
 void WriteMappedFile(
 	const std::string& path,
 	const char* data,
@@ -246,34 +262,39 @@ void PdfMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type*
 //------------------------------------------------------------------------------
 bool PdfMetadataFilter::CanProcess(const std::string& path) const
 {
-	try {
-		MappedInput input(path);
-		PoDoFo::PdfMemDocument document;
-		document.LoadFromBuffer(input.Data(), static_cast<long>(input.Size()));
-	} catch (const std::exception&) {
+	const int fd = ::open(path.c_str(), O_RDONLY);
+	if (fd == -1)
 		return false;
-	} catch (const PoDoFo::PdfError&) {
-		return false;
+
+	char header[1024];
+	std::size_t total_read = 0;
+
+	while (total_read < sizeof(header)) {
+		const ssize_t bytes_read = ::read(
+			fd, header + total_read, sizeof(header) - total_read);
+
+		if (bytes_read == -1) {
+			if (errno == EINTR)
+				continue;
+			::close(fd);
+			return false;
+		}
+
+		if (bytes_read == 0)
+			break;
+
+		total_read += static_cast<std::size_t>(bytes_read);
 	}
 
-	return true;
+	::close(fd);
+	return has_pdf_header(header, total_read);
 }
 
 //------------------------------------------------------------------------------
 bool PdfMetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
-	try {
-		PoDoFo::PdfMemDocument document;
-		const char* data = reinterpret_cast<const char*>(buffer);
-		if (size > static_cast<libecap::size_type>(
-				std::numeric_limits<long>::max()))
-			return false;
-		document.Load(data, static_cast<long>(size));
-	} catch (PoDoFo::PdfError& e) {
-		return false;
-	}
-
-	return true;
+	return has_pdf_header(reinterpret_cast<const char*>(buffer),
+		static_cast<std::size_t>(size));
 }
 
 //------------------------------------------------------------------------------

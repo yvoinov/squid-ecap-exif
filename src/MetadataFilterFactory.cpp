@@ -1,7 +1,7 @@
 #include "MetadataFilterFactory.hpp"
 
 #include <algorithm>
-#include <cstring>
+#include <cctype>
 
 #include "Config.hpp"
 #include "ExivMetadataFilter.hpp"
@@ -13,6 +13,21 @@
 #include "OpenXmlMetadataFilter.hpp"
 #include "PdfMetadataFilter.hpp"
 #include "RuntimeMetadataFilter.hpp"
+
+static std::string get_media_type(const std::string& value)
+{
+	const std::size_t end = value.find(';');
+	std::string media_type = value.substr(0, end);
+	const std::size_t begin = media_type.find_first_not_of(" \t");
+	if (begin == std::string::npos) return {};
+
+	media_type.erase(0, begin);
+	const std::size_t last = media_type.find_last_not_of(" \t");
+	media_type.erase(last + 1);
+	std::transform(media_type.begin(), media_type.end(), media_type.begin(),
+		[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return media_type;
+}
 
 class FilterRegistry {
 public:
@@ -35,8 +50,11 @@ static FilterRegistry& GetFilterRegistry()
 	static FilterRegistry registry;
 
 	static const bool initialized = []() {
-		const auto& excluded_types =
+		const auto& configured_excluded_types =
 			ExifAdapter::Config::GetConfig()->GetExcludedTypes();
+		std::vector<std::string> excluded_types;
+		for (const auto& type : configured_excluded_types)
+			excluded_types.emplace_back(get_media_type(type));
 
 		const auto register_filter = [&excluded_types](
 			libecap::shared_ptr<ExifAdapter::MetadataFilter> filter,
@@ -92,11 +110,15 @@ static FilterRegistry& GetFilterRegistry()
 
 static bool IsMimeTypeExcluded(const std::string& type)
 {
-	const std::vector<std::string>& excluded_types = ExifAdapter::Config::GetConfig()->GetExcludedTypes();
-	if (std::find(excluded_types.begin(), excluded_types.end(), type) == excluded_types.end())
-		return false;
+	const std::vector<std::string>& excluded_types =
+		ExifAdapter::Config::GetConfig()->GetExcludedTypes();
+	const std::string media_type = get_media_type(type);
 
-	return true;
+	for (const auto& excluded_type : excluded_types)
+		if (get_media_type(excluded_type) == media_type)
+			return true;
+
+	return false;
 }
 
 using namespace ExifAdapter;
@@ -104,16 +126,15 @@ using namespace ExifAdapter;
 //------------------------------------------------------------------------------
 libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(const std::string& mime_type)
 {
-	static const char octet_stream[] = "application/octet-stream";
-	static const char multipart_form_data[] = "multipart/form-data";
+	static const std::string octet_stream = "application/octet-stream";
+	static const std::string multipart_form_data = "multipart/form-data";
+	const std::string media_type = get_media_type(mime_type);
 
-	if (mime_type.empty() ||
-		mime_type.compare(0, sizeof(multipart_form_data) - 1,
-			multipart_form_data) == 0)
+	if (media_type.empty() || media_type == multipart_form_data)
 		return libecap::shared_ptr<MetadataFilter>();
 
-	if (mime_type.compare(0, sizeof(octet_stream) - 1, octet_stream) == 0) {
-		if (IsMimeTypeExcluded(octet_stream))
+	if (media_type == octet_stream) {
+		if (IsMimeTypeExcluded(media_type))
 			return libecap::shared_ptr<MetadataFilter>();
 
 		Log(libecap::flXaction | libecap::ilDebug)
@@ -126,43 +147,36 @@ libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(const st
 	const auto& filters = GetFilterRegistry().GetFilters();
 
 	for (const auto& filter : filters)
-		if (filter->IsMimeTypeSupported(mime_type))
+		if (filter->IsMimeTypeSupported(media_type))
 			return filter;
 
-	if (IsMimeTypeExcluded(mime_type))
+	if (IsMimeTypeExcluded(media_type))
 		return libecap::shared_ptr<MetadataFilter>();
 
 	Log(libecap::flXaction | libecap::ilDebug)
-		<< "creating runtime metadata filter for unregistered mime type "
-		<< mime_type;
+		<< "no metadata filter registered for MIME type "
+		<< mime_type << "; bypassing content";
 
-	return libecap::shared_ptr<MetadataFilter>(
-		new RuntimeMetadataFilter());
+	return libecap::shared_ptr<MetadataFilter>();
 }
 
 //------------------------------------------------------------------------------
 bool MetadataFilterFactory::IsMimeTypeSupported(const std::string& mime_type)
 {
-	static constexpr const char* multipart_form_data =
-		"multipart/form-data";
-	static constexpr const char* octet_stream =
-		"application/octet-stream";
+	static const std::string multipart_form_data = "multipart/form-data";
+	static const std::string octet_stream = "application/octet-stream";
+	const std::string media_type = get_media_type(mime_type);
 
-	if (mime_type.compare(0, std::strlen(multipart_form_data),
-			multipart_form_data) == 0)
-		return !IsMimeTypeExcluded(multipart_form_data);
-
-	if (mime_type.compare(0, std::strlen(octet_stream),
-			octet_stream) == 0)
-		return !IsMimeTypeExcluded(octet_stream);
+	if (media_type == multipart_form_data || media_type == octet_stream)
+		return !IsMimeTypeExcluded(media_type);
 
 	const auto& filters = GetFilterRegistry().GetFilters();
 
 	for (const auto& filter : filters)
-		if (filter->IsMimeTypeSupported(mime_type))
+		if (filter->IsMimeTypeSupported(media_type))
 			return true;
 
-	return !IsMimeTypeExcluded(mime_type);
+	return false;
 }
 
 //------------------------------------------------------------------------------

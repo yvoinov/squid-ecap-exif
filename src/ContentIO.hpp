@@ -25,6 +25,9 @@ public:
 	virtual void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter) = 0;
 
 	virtual std::uint64_t GetLength() const = 0;
+
+	// Returns whether the input content was parsed completely
+	virtual bool IsComplete() const { return true; }
 };
 
 }
