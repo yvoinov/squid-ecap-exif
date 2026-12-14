@@ -1,5 +1,5 @@
-#ifndef __LOG_HPP__
-#define __LOG_HPP__
+#ifndef EXIF_ADAPTER_LOG_HPP
+#define EXIF_ADAPTER_LOG_HPP
 
 #include <iostream>
 #include <sstream>

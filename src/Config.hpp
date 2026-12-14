@@ -1,5 +1,5 @@
-#ifndef __CONFIG_HPP__
-#define __CONFIG_HPP__
+#ifndef EXIF_ADAPTER_CONFIG_HPP
+#define EXIF_ADAPTER_CONFIG_HPP
 
 #include <cstddef>
 #include <cstdint>
@@ -9,8 +9,6 @@
 #include <libecap/common/named_values.h>
 
 namespace ExifAdapter {
-
-extern const std::size_t max_worker_count;
 
 class Config : public libecap::NamedValueVisitor {
 public:

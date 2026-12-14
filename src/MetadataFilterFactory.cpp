@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "Config.hpp"
+#include "Constants.hpp"
 #include "ExivMetadataFilter.hpp"
 #include "Log.hpp"
 #include "Mp3MetadataFilter.hpp"
@@ -127,20 +128,18 @@ using namespace ExifAdapter;
 //------------------------------------------------------------------------------
 libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(const std::string& mime_type)
 {
-	static const std::string octet_stream = "application/octet-stream";
-	static const std::string multipart_form_data = "multipart/form-data";
 	const std::string media_type = get_media_type(mime_type);
 
-	if (media_type.empty() || media_type == multipart_form_data)
+	if (media_type.empty() || media_type == Constants::MULTIPART_FORM_DATA_MIME_TYPE)
 		return libecap::shared_ptr<MetadataFilter>();
 
-	if (media_type == octet_stream) {
+	if (media_type == Constants::OCTET_STREAM_MIME_TYPE) {
 		if (IsMimeTypeExcluded(media_type))
 			return libecap::shared_ptr<MetadataFilter>();
 
 		Log(libecap::flXaction | libecap::ilDebug)
 			<< "creating runtime metadata filter for "
-			<< octet_stream << " mime type";
+			<< Constants::OCTET_STREAM_MIME_TYPE << " mime type";
 
 		return libecap::shared_ptr<MetadataFilter>(new RuntimeMetadataFilter());
 	}
@@ -164,11 +163,10 @@ libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(const st
 //------------------------------------------------------------------------------
 bool MetadataFilterFactory::IsMimeTypeSupported(const std::string& mime_type)
 {
-	static const std::string multipart_form_data = "multipart/form-data";
-	static const std::string octet_stream = "application/octet-stream";
 	const std::string media_type = get_media_type(mime_type);
 
-	if (media_type == multipart_form_data || media_type == octet_stream)
+	if (media_type == Constants::MULTIPART_FORM_DATA_MIME_TYPE ||
+		media_type == Constants::OCTET_STREAM_MIME_TYPE)
 		return !IsMimeTypeExcluded(media_type);
 
 	const auto& filters = GetFilterRegistry().GetFilters();

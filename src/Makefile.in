@@ -139,7 +139,7 @@ am__uninstall_files_from_dir = { \
   }
 am__installdirs = "$(DESTDIR)$(libdir)"
 LTLIBRARIES = $(lib_LTLIBRARIES)
-am_ecap_adapter_exif_la_OBJECTS = Adapter.lo Config.lo \
+am_ecap_adapter_exif_la_OBJECTS = Adapter.lo Config.lo Constants.lo \
 	ContentFileIO.lo ContentIOFactory.lo ContentMemoryIO.lo \
 	ExivMetadataFilter.lo MemoryAreaDetails.lo MetadataFilter.lo \
 	MetadataFilterFactory.lo Mp3MetadataFilter.lo \
@@ -174,7 +174,8 @@ DEFAULT_INCLUDES = -I.@am__isrc@
 depcomp = $(SHELL) $(top_srcdir)/cfgaux/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/Adapter.Plo ./$(DEPDIR)/Config.Plo \
-	./$(DEPDIR)/ContentFileIO.Plo ./$(DEPDIR)/ContentIOFactory.Plo \
+	./$(DEPDIR)/Constants.Plo ./$(DEPDIR)/ContentFileIO.Plo \
+	./$(DEPDIR)/ContentIOFactory.Plo \
 	./$(DEPDIR)/ContentMemoryIO.Plo \
 	./$(DEPDIR)/ExivMetadataFilter.Plo ./$(DEPDIR)/Log.Plo \
 	./$(DEPDIR)/MappedTagLibStream.Plo \
@@ -384,6 +385,7 @@ top_srcdir = @top_srcdir@
 EXTRA_DIST = \
 	Adapter.cpp \
 	Config.cpp \
+	Constants.cpp \
 	ContentFileIO.cpp \
 	ContentIOFactory.cpp \
 	ContentMemoryIO.hpp \
@@ -410,6 +412,7 @@ lib_LTLIBRARIES = \
 
 noinst_HEADERS = \
 	Config.hpp \
+	Constants.hpp \
 	ContentFileIO.hpp \
 	ContentIO.hpp \
 	ContentIOFactory.hpp \
@@ -437,6 +440,7 @@ noinst_HEADERS = \
 ecap_adapter_exif_la_SOURCES = \
 	Adapter.cpp \
 	Config.cpp \
+	Constants.cpp \
 	ContentFileIO.cpp \
 	ContentIOFactory.cpp \
 	ContentMemoryIO.cpp \
@@ -558,6 +562,7 @@ distclean-compile:
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/Adapter.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/Config.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/Constants.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ContentFileIO.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ContentIOFactory.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ContentMemoryIO.Plo@am__quote@ # am--include-marker
@@ -785,6 +790,7 @@ clean-am: clean-generic clean-libLTLIBRARIES clean-libtool \
 distclean: distclean-am
 	-rm -f ./$(DEPDIR)/Adapter.Plo
 	-rm -f ./$(DEPDIR)/Config.Plo
+	-rm -f ./$(DEPDIR)/Constants.Plo
 	-rm -f ./$(DEPDIR)/ContentFileIO.Plo
 	-rm -f ./$(DEPDIR)/ContentIOFactory.Plo
 	-rm -f ./$(DEPDIR)/ContentMemoryIO.Plo
@@ -852,6 +858,7 @@ installcheck-am:
 maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/Adapter.Plo
 	-rm -f ./$(DEPDIR)/Config.Plo
+	-rm -f ./$(DEPDIR)/Constants.Plo
 	-rm -f ./$(DEPDIR)/ContentFileIO.Plo
 	-rm -f ./$(DEPDIR)/ContentIOFactory.Plo
 	-rm -f ./$(DEPDIR)/ContentMemoryIO.Plo

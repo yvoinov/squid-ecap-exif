@@ -18,6 +18,7 @@
 #include <libecap/common/names.h>
 #include <libecap/host/xaction.h>
 
+#include "Constants.hpp"
 #include "ContentIOFactory.hpp"
 #include "Log.hpp"
 #include "MetadataFilterFactory.hpp"
@@ -26,8 +27,6 @@
 using namespace ExifAdapter;
 
 namespace {
-
-constexpr libecap::size_type max_ab_content_size = 32 * 1024;
 
 #ifdef MEASURE_EXECUTION_TIME
 std::uint64_t GetCurrentTime()
@@ -360,7 +359,7 @@ libecap::Area Xaction::abContent(libecap::size_type offset, libecap::size_type s
 		<< "abContent offset: " << offset
 		<< " size: " << size;
 
-	const libecap::size_type corrected_size = std::min(size, max_ab_content_size);
+	const libecap::size_type corrected_size = std::min(size, Constants::max_ab_content_size);
 
 	return content->Read(offset, corrected_size);
 }

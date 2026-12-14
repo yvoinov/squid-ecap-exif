@@ -4,12 +4,9 @@
 
 #include "zip.h"
 
+#include "Constants.hpp"
 #include "Log.hpp"
 #include "MappedZipArchive.hpp"
-
-static const char *core_xml_data = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"></cp:coreProperties>";
-static const char *app_xml_data = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\"></Properties>";
-static const char *custom_xml_data = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\"></Properties>";
 
 using namespace ExifAdapter;
 
@@ -40,7 +37,8 @@ void OpenXmlMetadataFilter::ProcessFile(const std::string& path)
 			archive, "docProps/core.xml", ZIP_FL_NOCASE);
 		if (core_xml_index >= 0) {
 			metadata_source = zip_source_buffer(
-				archive, core_xml_data,	std::strlen(core_xml_data), 0);
+				archive, Constants::OOXML_CORE_XML_DATA,
+				std::strlen(Constants::OOXML_CORE_XML_DATA), 0);
 			if (!metadata_source)
 				throw MetadataFilter::Exception("Failed to create metadata source");
 
@@ -56,7 +54,8 @@ void OpenXmlMetadataFilter::ProcessFile(const std::string& path)
 			archive, "docProps/app.xml", ZIP_FL_NOCASE);
 		if (app_xml_index >= 0) {
 			metadata_source = zip_source_buffer(
-				archive, app_xml_data, std::strlen(app_xml_data), 0);
+				archive, Constants::OOXML_APP_XML_DATA,
+				std::strlen(Constants::OOXML_APP_XML_DATA), 0);
 			if (!metadata_source)
 				throw MetadataFilter::Exception("Failed to create extended metadata source");
 
@@ -72,7 +71,8 @@ void OpenXmlMetadataFilter::ProcessFile(const std::string& path)
 			archive, "docProps/custom.xml",	ZIP_FL_NOCASE);
 		if (custom_xml_index >= 0) {
 			metadata_source = zip_source_buffer(
-				archive, custom_xml_data, std::strlen(custom_xml_data),	0);
+				archive, Constants::OOXML_CUSTOM_XML_DATA,
+				std::strlen(Constants::OOXML_CUSTOM_XML_DATA),	0);
 			if (!metadata_source)
 				throw MetadataFilter::Exception("Failed to create custom metadata source");
 

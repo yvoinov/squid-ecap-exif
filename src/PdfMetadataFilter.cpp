@@ -15,6 +15,7 @@
 
 #include <podofo/podofo.h>
 
+#include "Constants.hpp"
 #include "Log.hpp"
 
 static void StripMetadata(PoDoFo::PdfMemDocument* document)
@@ -111,15 +112,14 @@ private:
 
 bool has_pdf_header(const char* data, std::size_t size)
 {
-	static const char header[] = "%PDF-";
-	const std::size_t header_size = sizeof(header) - 1;
+	const std::size_t header_size = Constants::pdf_file_header_size;
 	const std::size_t scan_size = size < 1024 ? size : 1024;
 
 	if (!data || scan_size < header_size)
 		return false;
 
 	for (std::size_t i = 0; i <= scan_size - header_size; ++i)
-		if (std::memcmp(data + i, header, header_size) == 0)
+		if (std::memcmp(data + i, Constants::PDF_FILE_HEADER, header_size) == 0)
 			return true;
 
 	return false;

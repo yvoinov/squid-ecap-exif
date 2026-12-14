@@ -1,5 +1,5 @@
-#ifndef __MP4_METADATA_FILTER_HPP__
-#define __MP4_METADATA_FILTER_HPP__
+#ifndef EXIF_ADAPTER_MP4_METADATA_FILTER_HPP
+#define EXIF_ADAPTER_MP4_METADATA_FILTER_HPP
 
 #include "MetadataFilter.hpp"
 

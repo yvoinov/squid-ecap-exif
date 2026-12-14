@@ -5,10 +5,9 @@
 
 #include "zip.h"
 
+#include "Constants.hpp"
 #include "Log.hpp"
 #include "MappedZipArchive.hpp"
-
-static const char *meta_xml_data = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-meta xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:ooo=\"http://openoffice.org/2004/office\" xmlns:grddl=\"http://www.w3.org/2003/g/data-view#\" office:version=\"1.2\"></office:document-meta>";
 
 using namespace ExifAdapter;
 
@@ -41,7 +40,8 @@ void OdfMetadataFilter::ProcessFile(const std::string& path)
 			throw MetadataFilter::Exception("Failed to locate metadata entry");
 
 		zip_source_t* metadata_source = zip_source_buffer(
-			archive, meta_xml_data,	std::strlen(meta_xml_data), 0);
+			archive, Constants::ODF_META_XML_DATA,
+			std::strlen(Constants::ODF_META_XML_DATA), 0);
 		if (!metadata_source)
 			throw MetadataFilter::Exception("Failed to create metadata source");
 

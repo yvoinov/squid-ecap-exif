@@ -16,14 +16,12 @@
 #include <libecap/common/errors.h>
 
 #include "Config.hpp"
+#include "Constants.hpp"
 #include "Log.hpp"
 
 using namespace ExifAdapter;
 
 namespace {
-
-const std::size_t initial_window_size = 64 * 1024;
-const std::size_t maximum_window_size = 1024 * 1024;
 
 class MappedAreaDetails : public libecap::AreaDetails {
 public:
@@ -157,7 +155,7 @@ libecap::shared_ptr<ContentFileIO> ContentFileIO::FromTemporaryFile()
 //------------------------------------------------------------------------------
 ContentFileIO::ContentFileIO(int fd, const std::string& filename)
 	: fd(fd), offset(0), file_size(0), mapped_offset(0), mapped_size(0),
-	  window_size(initial_window_size), last_read_end(0), has_last_read(false),
+	  window_size(Constants::initial_window_size), last_read_end(0), has_last_read(false),
 	  mapped_start(0), filename(filename) {}
 
 //------------------------------------------------------------------------------
@@ -224,7 +222,7 @@ void ContentFileIO::ResetOffset()
 	mapped_offset = 0;
 	mapped_size = 0;
 	has_last_read = false;
-	window_size = initial_window_size;
+	window_size = Constants::initial_window_size;
 }
 
 //------------------------------------------------------------------------------
@@ -257,9 +255,9 @@ libecap::Area ContentFileIO::Read(libecap::size_type offset, libecap::size_type 
 
 	if (!mapping_contains_read) {
 		if (has_last_read && position == last_read_end)
-			window_size = std::min(window_size * 2, maximum_window_size);
+			window_size = std::min(window_size * 2, Constants::max_window_size);
 		else if (has_last_read)
-			window_size = initial_window_size;
+			window_size = Constants::initial_window_size;
 
 		const std::size_t mapping_size = std::max(window_size, read_size);
 		const std::size_t available_size = static_cast<std::size_t>(
@@ -267,7 +265,7 @@ libecap::Area ContentFileIO::Read(libecap::size_type offset, libecap::size_type 
 				std::numeric_limits<std::size_t>::max()));
 		const std::size_t actual_mapping_size =
 			std::min(mapping_size, available_size);
-		window_size = std::min(actual_mapping_size, maximum_window_size);
+		window_size = std::min(actual_mapping_size, Constants::max_window_size);
 		libecap::shared_ptr<MappedAreaDetails> details(
 			new MappedAreaDetails(fd, static_cast<off_t>(position),
 				actual_mapping_size));
@@ -397,7 +395,7 @@ void ContentFileIO::OpenFile()
 	mapped_offset = 0;
 	mapped_size = 0;
 	has_last_read = false;
-	window_size = initial_window_size;
+	window_size = Constants::initial_window_size;
 }
 
 //------------------------------------------------------------------------------
@@ -408,7 +406,7 @@ void ContentFileIO::CloseFile()
 	mapped_offset = 0;
 	mapped_size = 0;
 	has_last_read = false;
-	window_size = initial_window_size;
+	window_size = Constants::initial_window_size;
 
 	if (fd != -1) {
 		const int result = ::close(fd);

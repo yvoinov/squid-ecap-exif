@@ -1,5 +1,5 @@
-#ifndef __ODF_METADATA_FILTER_HPP__
-#define __ODF_METADATA_FILTER_HPP__
+#ifndef EXIF_ADAPTER_ODF_METADATA_FILTER_HPP
+#define EXIF_ADAPTER_ODF_METADATA_FILTER_HPP
 
 #include "MetadataFilter.hpp"
 

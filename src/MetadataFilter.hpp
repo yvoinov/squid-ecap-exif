@@ -1,5 +1,5 @@
-#ifndef __METADATA_FILTER_HPP__
-#define __METADATA_FILTER_HPP__
+#ifndef EXIF_ADAPTER_METADATA_FILTER_HPP
+#define EXIF_ADAPTER_METADATA_FILTER_HPP
 
 #include <stdexcept>
 #include <cstdint>

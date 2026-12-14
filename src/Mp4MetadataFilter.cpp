@@ -9,6 +9,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "Constants.hpp"
+
 namespace {
 
 struct Atom {
@@ -68,15 +70,10 @@ bool ReadAtom(const std::uint8_t* data, std::size_t remaining, Atom& atom)
 
 bool IsAdobeXmpUuid(const std::uint8_t* data, const Atom& atom)
 {
-	static const std::array<std::uint8_t, 16> xmp_uuid = {{
-		0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8,
-		0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac
-	}};
-
 	return IsType(atom.type, "uuid") &&
 		atom.header_size >= 24 &&
-		std::memcmp(data + atom.header_size - xmp_uuid.size(),
-			xmp_uuid.data(), xmp_uuid.size()) == 0;
+		std::memcmp(data + atom.header_size - ExifAdapter::Constants::ADOBE_XMP_UUID.size(),
+			ExifAdapter::Constants::ADOBE_XMP_UUID.data(), ExifAdapter::Constants::ADOBE_XMP_UUID.size()) == 0;
 }
 
 void ProcessMetadataFields(std::uint8_t* data, const Atom& atom, bool modify)
@@ -111,12 +108,7 @@ void ProcessMetadataFields(std::uint8_t* data, const Atom& atom, bool modify)
 
 bool IsContainer(const std::uint8_t* type)
 {
-	static const std::array<const char*, 13> c_types = {{
-		"moov", "trak", "mdia", "minf", "stbl", "edts", "dinf",
-		"mvex", "moof", "traf", "mfra", "tref", "wave"
-	}};
-
-	for (const char* type_name : c_types)
+	for (const char* type_name : ExifAdapter::Constants::MP4_CONTAINER_TYPES)
 		if (IsType(type, type_name))
 			return true;
 

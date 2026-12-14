@@ -1,6 +1,7 @@
 EXTRA_DIST = \
 	Adapter.cpp \
 	Config.cpp \
+	Constants.cpp \
 	ContentFileIO.cpp \
 	ContentIOFactory.cpp \
 	ContentMemoryIO.hpp \
@@ -27,6 +28,7 @@ lib_LTLIBRARIES = \
 
 noinst_HEADERS = \
 	Config.hpp \
+	Constants.hpp \
 	ContentFileIO.hpp \
 	ContentIO.hpp \
 	ContentIOFactory.hpp \
@@ -54,6 +56,7 @@ noinst_HEADERS = \
 ecap_adapter_exif_la_SOURCES = \
 	Adapter.cpp \
 	Config.cpp \
+	Constants.cpp \
 	ContentFileIO.cpp \
 	ContentIOFactory.cpp \
 	ContentMemoryIO.cpp \

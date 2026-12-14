@@ -1,5 +1,5 @@
-#ifndef __XACTION_HPP__
-#define __XACTION_HPP__
+#ifndef EXIF_ADAPTER_XACTION_HPP
+#define EXIF_ADAPTER_XACTION_HPP
 
 #include <cstdint>
 #include <mutex>

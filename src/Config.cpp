@@ -1,5 +1,7 @@
 #include "Config.hpp"
 
+#include "Constants.hpp"
+
 #include <iostream>
 #include <limits>
 #include <string>
@@ -12,9 +14,6 @@
 using namespace ExifAdapter;
 
 static Config* config = nullptr;
-
-static const char* TMP_FILENAME_FORMAT = "/tmp/exif-ecap-XXXXXX";
-static std::uint64_t MEMORY_FILESIZE_LIMIT = 512 * 1024;
 
 //------------------------------------------------------------------------------
 namespace {
@@ -50,8 +49,8 @@ Config* Config::GetConfig()
 }
 
 //------------------------------------------------------------------------------
-Config::Config() : tmp_filename_format(TMP_FILENAME_FORMAT),
-	memory_filesize_limit(MEMORY_FILESIZE_LIMIT), worker_count(0) {}
+Config::Config() : tmp_filename_format(Constants::default_tmp_filename_format),
+	memory_filesize_limit(Constants::default_memory_filesize_limit), worker_count(0) {}
 
 //------------------------------------------------------------------------------
 void Config::visit(const libecap::Name& name, const libecap::Area& area_value)
@@ -102,7 +101,7 @@ const std::vector<std::string>& Config::GetExcludedTypes() const
 void Config::SetTemporaryFilenameFormat(const std::string& value)
 {
 	if (value.empty() || value == "default")
-		tmp_filename_format = TMP_FILENAME_FORMAT;
+		tmp_filename_format = Constants::default_tmp_filename_format;
 	else if (value.rfind("XXXXXX") != value.size() - 6)
 		tmp_filename_format = value + "XXXXXX";
 	else tmp_filename_format = value;
@@ -151,9 +150,9 @@ void Config::SetWorkerCount(const std::string& value)
 		parsed_worker_count = parsed_worker_count * 10 + digit;
 	}
 
-	if (parsed_worker_count == 0 || parsed_worker_count > max_worker_count)
+	if (parsed_worker_count == 0 || parsed_worker_count > Constants::max_worker_count)
 		throw libecap::TextException("EXIF-eCAP: workers must be between 1 and " +
-			std::to_string(max_worker_count));
+			std::to_string(Constants::max_worker_count));
 
 	worker_count = parsed_worker_count;
 }

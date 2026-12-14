@@ -9,17 +9,14 @@
 #include "autoconf.h"
 
 #include "Config.hpp"
+#include "Constants.hpp"
 #include "Log.hpp"
 #include "MetadataFilterFactory.hpp"
 #include "Xaction.hpp"
 
 using namespace ExifAdapter;
 
-constexpr std::size_t ExifAdapter::max_worker_count = 64;
-
 namespace {
-
-constexpr long async_event_poll_interval_usec = 10000;
 
 std::size_t defaultWorkerCount()
 {
@@ -117,9 +114,10 @@ void Service::suspend(timeval &timeout)
 		active = !ready_queue.empty();
 	}
 
-	if (active && (timeout.tv_sec > 0 || timeout.tv_usec > async_event_poll_interval_usec)) {
+	if (active && (timeout.tv_sec > 0 ||
+		timeout.tv_usec > Constants::async_event_poll_interval_usec)) {
 		timeout.tv_sec = 0;
-		timeout.tv_usec = async_event_poll_interval_usec;
+		timeout.tv_usec = Constants::async_event_poll_interval_usec;
 	}
 }
 

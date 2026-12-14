@@ -8,14 +8,10 @@
 
 #include <libecap/common/errors.h>
 
+#include "Constants.hpp"
 #include "ContentIOFactory.hpp"
 #include "Log.hpp"
 #include "MetadataFilterFactory.hpp"
-
-static const std::string CRLF("\r\n");
-static const std::string HEADER_END("\r\n\r\n");
-static const std::string CLOSING("--");
-static const std::string TRAILER("--\r\n");
 
 using namespace ExifAdapter;
 
@@ -30,12 +26,12 @@ public:
 		: headers_with_crlf(std::move(headers)),
 		  content(std::move(content)), filter(std::move(filter)),
 		  parser_state(false), finished(false) {
-		headers_with_crlf.insert(0, CRLF);
+		headers_with_crlf.insert(0, Constants::CRLF);
 	}
 
 	libecap::size_type GetLength()
 	{
-		return headers_with_crlf.length() - CRLF.size() + content->GetLength();
+		return headers_with_crlf.length() - Constants::CRLF.size() + content->GetLength();
 	}
 
 	std::string headers_with_crlf;
@@ -60,31 +56,30 @@ MultipartContentIO::MultipartContentIO(const std::string& content_type,
 		const std::size_t parameter_end = content_type.find(';', parameter_begin);
 		const std::size_t end = parameter_end == std::string::npos ?
 			content_type.size() : parameter_end;
-		const std::size_t equal = content_type.find('=', parameter_begin);
+		const std::size_t separator_pos = content_type.find('=', parameter_begin);
 
-		if (equal != std::string::npos && equal < end) {
+		if (separator_pos != std::string::npos && separator_pos < end) {
 			std::size_t name_begin = parameter_begin;
-			while (name_begin < equal &&
+			while (name_begin < separator_pos &&
 				(content_type[name_begin] == ' ' || content_type[name_begin] == '\t'))
 				++name_begin;
 
-			std::size_t name_end = equal;
+			std::size_t name_end = separator_pos;
 			while (name_end > name_begin &&
 				(content_type[name_end - 1] == ' ' || content_type[name_end - 1] == '\t'))
 				--name_end;
 
-			static const std::string boundary_name = "boundary";
-			if (name_end - name_begin == boundary_name.size()) {
+			if (name_end - name_begin == Constants::boundary_parameter_name_size) {
 				bool matches = true;
-				for (std::size_t i = 0; i < boundary_name.size(); ++i)
+				for (std::size_t i = 0; i < Constants::boundary_parameter_name_size; ++i)
 					if (static_cast<char>(std::tolower(static_cast<unsigned char>(
-						content_type[name_begin + i]))) != boundary_name[i]) {
+						content_type[name_begin + i]))) != Constants::BOUNDARY_PARAMETER_NAME[i]) {
 						matches = false;
 						break;
 					}
 
 				if (matches) {
-					std::size_t value_begin = equal + 1;
+					std::size_t value_begin = separator_pos + 1;
 					while (value_begin < end &&
 						(content_type[value_begin] == ' ' || content_type[value_begin] == '\t'))
 						++value_begin;
@@ -117,7 +112,7 @@ MultipartContentIO::MultipartContentIO(const std::string& content_type,
 		throw libecap::TextException(msg);
 	}
 
-	boundary_with_crlf = CRLF + boundary;
+	boundary_with_crlf = Constants::CRLF + boundary;
 }
 
 //------------------------------------------------------------------------------
@@ -209,13 +204,14 @@ DelimiterStatus find_delimiter(const std::string& pending, const char* data,
 	const std::size_t available = pending.size() + size - suffix;
 	if (available < 2) return DELIMITER_INCOMPLETE;
 
-	if (combined_equals(pending, data, size, suffix, CLOSING, CLOSING.size())) {
+	if (combined_equals(pending, data, size, suffix,
+		Constants::CLOSING, Constants::CLOSING.size())) {
 		if (available < 4) return DELIMITER_INCOMPLETE;
-		return combined_equals(pending, data, size, suffix + 2, CRLF, CRLF.size()) ?
+		return combined_equals(pending, data, size, suffix + 2, Constants::CRLF, Constants::CRLF.size()) ?
 			DELIMITER_CLOSE : DELIMITER_INVALID;
 	}
 
-	return combined_equals(pending, data, size, suffix, CRLF, CRLF.size()) ?
+	return combined_equals(pending, data, size, suffix, Constants::CRLF, Constants::CRLF.size()) ?
 		DELIMITER_PART : DELIMITER_INVALID;
 }
 
@@ -313,13 +309,13 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 			case PARSE_HEADERS:
 				{
 					const std::size_t pos = find_combined(
-						parser.pending, input, input_size, HEADER_END);
+						parser.pending, input, input_size, Constants::HEADER_END);
 					if (pos == std::string::npos) {
 						if (input_size) parser.pending.append(input, input_size);
 						return data.size;
 					}
 
-					const std::size_t headers_size = pos + HEADER_END.size();
+					const std::size_t headers_size = pos + Constants::HEADER_END.size();
 					if (parser.pending.empty())
 						ParseHeaders(input, headers_size);
 					else if (headers_size <= parser.pending.size())
@@ -434,7 +430,7 @@ libecap::Area MultipartContentIO::Read(libecap::size_type offset, libecap::size_
 		if (read_string(boundary_with_crlf)) return result;
 	}
 
-	if (read_string(TRAILER)) return result;
+	if (read_string(Constants::TRAILER)) return result;
 
 	return libecap::Area();
 }
@@ -463,12 +459,12 @@ std::uint64_t MultipartContentIO::GetLength() const
 
 	for (const auto& form_data : fields) {
 		if (form_data->parser_state) continue;
-		length += boundary.size() + CRLF.size();
+		length += boundary.size() + Constants::CRLF.size();
 		length += form_data->GetLength();
-		length += CRLF.size();
+		length += Constants::CRLF.size();
 	}
 
-	length += boundary.size() + TRAILER.size();
+	length += boundary.size() + Constants::TRAILER.size();
 
 	return length;
 }
@@ -516,18 +512,17 @@ std::string MultipartContentIO::GetContentTypeFromHeaders(const std::string& hea
 	std::size_t line_begin = 0;
 
 	while (line_begin < headers.size()) {
-		const std::size_t line_end = headers.find(CRLF, line_begin);
+		const std::size_t line_end = headers.find(Constants::CRLF, line_begin);
 		if (line_end == std::string::npos) break;
 
 		const std::size_t colon = headers.find(':', line_begin);
 		if (colon != std::string::npos && colon < line_end &&
-			colon - line_begin == 12) {
-			static const std::string content_type_name = "content-type";
+			colon - line_begin == Constants::content_type_header_name_size) {
 			bool matches = true;
-			for (std::size_t i = 0; i < content_type_name.size(); ++i)
+			for (std::size_t i = 0; i < Constants::content_type_header_name_size; ++i)
 				if (static_cast<char>(std::tolower(
 					static_cast<unsigned char>(headers[line_begin + i]))) !=
-					content_type_name[i]) {
+					Constants::CONTENT_TYPE_HEADER_NAME[i]) {
 					matches = false;
 					break;
 				}
@@ -547,7 +542,7 @@ std::string MultipartContentIO::GetContentTypeFromHeaders(const std::string& hea
 			}
 		}
 
-		line_begin = line_end + CRLF.size();
+		line_begin = line_end + Constants::CRLF.size();
 	}
 
 	return {};

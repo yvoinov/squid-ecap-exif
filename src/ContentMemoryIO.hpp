@@ -1,5 +1,5 @@
-#ifndef __CONTENT_MEMORY_IO_HPP__
-#define __CONTENT_MEMORY_IO_HPP__
+#ifndef EXIF_ADAPTER_CONTENT_MEMORY_IO_HPP
+#define EXIF_ADAPTER_CONTENT_MEMORY_IO_HPP
 
 #include "ContentIO.hpp"
 

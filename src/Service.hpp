@@ -1,5 +1,5 @@
-#ifndef __SERVICE_HPP__
-#define __SERVICE_HPP__
+#ifndef EXIF_ADAPTER_SERVICE_HPP
+#define EXIF_ADAPTER_SERVICE_HPP
 
 #include <cstddef>
 #include <condition_variable>

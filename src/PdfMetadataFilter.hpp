@@ -1,5 +1,5 @@
-#ifndef __PDF_METADATA_FILTER_HPP__
-#define __PDF_METADATA_FILTER_HPP__
+#ifndef EXIF_ADAPTER_PDF_METADATA_FILTER_HPP
+#define EXIF_ADAPTER_PDF_METADATA_FILTER_HPP
 
 #include "MetadataFilter.hpp"
 

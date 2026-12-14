@@ -1,5 +1,5 @@
-#ifndef __MP3_METADATA_FILTER_HPP__
-#define __MP3_METADATA_FILTER_HPP__
+#ifndef EXIF_ADAPTER_MP3_METADATA_FILTER_HPP
+#define EXIF_ADAPTER_MP3_METADATA_FILTER_HPP
 
 #include "MetadataFilter.hpp"
 
