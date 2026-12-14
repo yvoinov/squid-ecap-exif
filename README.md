@@ -26,7 +26,7 @@ The adapter can be built and installed from sources, usually by running:
 * `tmp_filename_format`
     Set the format of temporary files that will be processed by the adapter.
 * `memory_filesize_limit`
-    Files with size greater than limit will be stored in temporary disk storage, otherwise processing will be done in RAM.
+    Files with size greater than limit will be stored in temporary disk storage, otherwise processing will be done in RAM. Default is 512 Kb.
 * `exclude_types`
     List of semicolon separated MIME types which shouldn't be handled by adapter.
 * `workers`
@@ -99,7 +99,7 @@ Example configuration for stripping metadata from outgoing requests.
 
     ecap_enable on
     loadable_modules /usr/local/lib/ecap_adapter_exif.so
-    ecap_service eReqmod reqmod_precache ecap://www.thecacheworks.com/ecap-exif-filter [workers=4]
+    ecap_service eReqmod reqmod_precache ecap://www.thecacheworks.com/ecap-exif-filter [memory_filesize_limit=1048576] [workers=4]
 
     adaptation_service_set reqFilter eReqmod
     adaptation_access reqFilter allow all
