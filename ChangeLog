@@ -64,3 +64,9 @@
 * FIX: Hardened MIME and multipart parsing, bounded multipart memory allocation, and completed RAW image type detection.
 * IMPROVEMENT: Bypass adaptation when Content-Length exceeds libecap::size_type on 32-bit platforms.
 * FIX: Bypass adaptation of incomplete multipart request bodies to prevent content truncation.
+* IMPROVEMENT: Eliminated per-block data copying in Read() by returning an Area referencing the original buffer.
+* IMPROVEMENT: Eliminated intermediate copying of incoming data during multipart parsing.
+* IMPROVEMENT: Removed duplicate storage of multipart headers.
+* IMPROVEMENT: Reduced redundant shared_ptr reference-count operations through move semantics.
+* IMPROVEMENT: Replaced unnecessary string copies with move operations and allocation-free comparisons.
+* IMPROVEMENT: Reduced redundant file mapping operations by reusing adaptive mmap window and caching file size.

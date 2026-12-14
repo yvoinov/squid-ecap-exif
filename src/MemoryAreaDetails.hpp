@@ -1,6 +1,8 @@
 #ifndef __MEMORY_AREA_DETAILS_HPP__
 #define __MEMORY_AREA_DETAILS_HPP__
 
+#include <cstdint>
+
 #include <libecap/common/area.h>
 
 namespace ExifAdapter {
@@ -10,10 +12,12 @@ public:
 	explicit MemoryAreaDetails(libecap::size_type size);
 	~MemoryAreaDetails();
 
-	char* GetAreaStart();
+	std::uint8_t* GetAreaStart() const;
+	std::uint8_t** GetAreaStartPtr();
+	std::uint8_t* Reallocate(libecap::size_type size);
 
 private:
-	char* start;
+	std::uint8_t* start;
 };
 
 }

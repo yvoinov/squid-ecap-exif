@@ -5,6 +5,8 @@
 
 namespace ExifAdapter {
 
+class MemoryAreaDetails;
+
 class ContentMemoryIO : public ContentIO {
 public:
 	ContentMemoryIO(libecap::size_type expected_size);
@@ -18,7 +20,7 @@ public:
 	std::uint64_t GetLength() const;
 
 private:
-	std::uint8_t* buffer;
+	libecap::shared_ptr<MemoryAreaDetails> area_details;
 	libecap::size_type size;
 	libecap::size_type offset;
 	libecap::size_type written;

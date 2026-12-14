@@ -123,11 +123,8 @@ bool MapOutput(SourceState* state, std::size_t new_size)
 	return true;
 }
 
-zip_int64_t SourceCallback(
-	void* user_data,
-	void* data,
-	zip_uint64_t length,
-	zip_source_cmd_t command)
+zip_int64_t SourceCallback(void* user_data, void* data,
+	zip_uint64_t length, zip_source_cmd_t command)
 {
 	SourceState* state = static_cast<SourceState*>(user_data);
 
@@ -298,8 +295,7 @@ zip_int64_t SourceCallback(
 					return -1;
 				}
 
-				const std::size_t committed_size =
-					static_cast<std::size_t>(statbuf.st_size);
+				const std::size_t committed_size = static_cast<std::size_t>(statbuf.st_size);
 				void* committed_mapping = MAP_FAILED;
 				if (committed_size != 0) {
 					committed_mapping = ::mmap(nullptr, committed_size,

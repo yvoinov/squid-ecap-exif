@@ -125,10 +125,7 @@ bool has_pdf_header(const char* data, std::size_t size)
 	return false;
 }
 
-void WriteMappedFile(
-	const std::string& path,
-	const char* data,
-	std::size_t size)
+void WriteMappedFile(const std::string& path, const char* data,	std::size_t size)
 {
 	if (size == 0 || static_cast<std::uintmax_t>(size) >
 		static_cast<std::uintmax_t>(std::numeric_limits<off_t>::max()))

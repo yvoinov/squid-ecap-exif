@@ -37,8 +37,8 @@ public:
 	virtual bool wantsUrl(const char *url) const;
 	virtual MadeXactionPointer makeXaction(libecap::host::Xaction *hostx);
 
-	bool enqueue(const libecap::shared_ptr<Xaction> &x);
-	void ready(const libecap::shared_ptr<Xaction> &x);
+	bool enqueue(libecap::shared_ptr<Xaction> x);
+	void ready(libecap::shared_ptr<Xaction> x);
 
 private:
 	void worker();

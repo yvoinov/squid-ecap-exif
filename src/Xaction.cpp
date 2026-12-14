@@ -466,8 +466,7 @@ bool Xaction::createAdaptedContentIo(const std::string& content_type)
 	if (!header.hasAny(libecap::headerContentLength)) {
 		Log(libecap::flXaction | libecap::ilDebug)
 			<< "no content length";
-	}
-	else {
+	} else {
 		const libecap::Area area = header.value(libecap::headerContentLength);
 
 		if (ParseContentLength(area, length)) length_found = true;
@@ -489,8 +488,7 @@ bool Xaction::createAdaptedContentIo(const std::string& content_type)
 
 		content = ContentIOFactory::CreateContentIO(
 			content_type, length, can_be_stored_in_memory);
-	}
-	else content = ContentIOFactory::CreateContentIO(content_type);
+	} else content = ContentIOFactory::CreateContentIO(content_type);
 
 	Must(content);
 	return true;
@@ -522,6 +520,5 @@ void Xaction::stopVb()
 
 		receivingVb = OpState::opComplete;
 		hostx->vbStopMaking();
-	}
-	else Must(receivingVb != OpState::opUndecided);
+	} else Must(receivingVb != OpState::opUndecided);
 }

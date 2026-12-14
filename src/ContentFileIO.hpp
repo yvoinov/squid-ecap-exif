@@ -1,6 +1,8 @@
 #ifndef EXIF_ADAPTER_CONTENT_FILE_IO_HPP
 #define EXIF_ADAPTER_CONTENT_FILE_IO_HPP
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "ContentIO.hpp"
@@ -29,6 +31,14 @@ private:
 
 	int fd;
 	libecap::size_type offset;
+	std::uint64_t file_size;
+	std::uint64_t mapped_offset;
+	std::size_t mapped_size;
+	std::size_t window_size;
+	std::uint64_t last_read_end;
+	bool has_last_read;
+	char* mapped_start;
+	libecap::shared_ptr<libecap::AreaDetails> current_mapping;
 	std::string filename;
 };
 

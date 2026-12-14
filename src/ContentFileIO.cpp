@@ -22,6 +22,9 @@ using namespace ExifAdapter;
 
 namespace {
 
+const std::size_t initial_window_size = 64 * 1024;
+const std::size_t maximum_window_size = 1024 * 1024;
+
 class MappedAreaDetails : public libecap::AreaDetails {
 public:
 	MappedAreaDetails(int fd, off_t offset, std::size_t size)
@@ -153,7 +156,9 @@ libecap::shared_ptr<ContentFileIO> ContentFileIO::FromTemporaryFile()
 
 //------------------------------------------------------------------------------
 ContentFileIO::ContentFileIO(int fd, const std::string& filename)
-	: fd(fd), offset(0), filename(filename) {}
+	: fd(fd), offset(0), file_size(0), mapped_offset(0), mapped_size(0),
+	  window_size(initial_window_size), last_read_end(0), has_last_read(false),
+	  mapped_start(0), filename(filename) {}
 
 //------------------------------------------------------------------------------
 ContentFileIO::~ContentFileIO() {
@@ -198,6 +203,7 @@ libecap::size_type ContentFileIO::Write(const libecap::Area& data)
 		}
 
 		total_written += static_cast<libecap::size_type>(written);
+		file_size += static_cast<std::uint64_t>(written);
 	}
 
 	return total_written;
@@ -213,6 +219,12 @@ void ContentFileIO::Shift(libecap::size_type bytes)
 void ContentFileIO::ResetOffset()
 {
 	offset = 0;
+	current_mapping.reset();
+	mapped_start = 0;
+	mapped_offset = 0;
+	mapped_size = 0;
+	has_last_read = false;
+	window_size = initial_window_size;
 }
 
 //------------------------------------------------------------------------------
@@ -226,33 +238,51 @@ libecap::Area ContentFileIO::Read(libecap::size_type offset, libecap::size_type 
 	if (offset > std::numeric_limits<libecap::size_type>::max() - this->offset)
 		return libecap::Area();
 
-	const libecap::size_type position = this->offset + offset;
+	const std::uint64_t position = this->offset + offset;
+	if (position >= file_size)
+		return libecap::Area();
 
-	struct stat statbuf;
-	if (::fstat(fd, &statbuf) == -1) {
-		const int error = errno;
-		throw libecap::TextException(
-			std::string("Failed to get file size of ") + filename +
-			": " + std::strerror(error));
+	const std::uint64_t available = file_size - position;
+	const std::size_t read_size = static_cast<std::size_t>(
+		std::min<std::uint64_t>(size, available));
+	if (position > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()))
+		return libecap::Area();
+
+	bool mapping_contains_read = false;
+	if (current_mapping && position >= mapped_offset) {
+		const std::uint64_t mapping_offset = position - mapped_offset;
+		mapping_contains_read = mapping_offset <= mapped_size &&
+			read_size <= mapped_size - static_cast<std::size_t>(mapping_offset);
 	}
-	if (statbuf.st_size < 0)
-		throw libecap::TextException("Invalid content file size");
-	if (position >= static_cast<libecap::size_type>(statbuf.st_size))
-		return libecap::Area();
 
-	const libecap::size_type available =
-		static_cast<libecap::size_type>(statbuf.st_size) - position;
-	const libecap::size_type mapped_size = std::min(size, available);
-	if (position > static_cast<libecap::size_type>(std::numeric_limits<off_t>::max()) ||
-		mapped_size > std::numeric_limits<std::size_t>::max())
-		return libecap::Area();
+	if (!mapping_contains_read) {
+		if (has_last_read && position == last_read_end)
+			window_size = std::min(window_size * 2, maximum_window_size);
+		else if (has_last_read)
+			window_size = initial_window_size;
 
-	libecap::shared_ptr<MappedAreaDetails> details(
-		new MappedAreaDetails(fd, static_cast<off_t>(position),
-			static_cast<std::size_t>(mapped_size)));
+		const std::size_t mapping_size = std::max(window_size, read_size);
+		const std::size_t available_size = static_cast<std::size_t>(
+			std::min<std::uint64_t>(available,
+				std::numeric_limits<std::size_t>::max()));
+		const std::size_t actual_mapping_size =
+			std::min(mapping_size, available_size);
+		window_size = std::min(actual_mapping_size, maximum_window_size);
+		libecap::shared_ptr<MappedAreaDetails> details(
+			new MappedAreaDetails(fd, static_cast<off_t>(position),
+				actual_mapping_size));
 
-	return libecap::Area(
-		details->GetAreaStart(), mapped_size, details);
+		current_mapping = details;
+		mapped_offset = position;
+		mapped_size = actual_mapping_size;
+		mapped_start = details->GetAreaStart();
+	}
+
+	const std::size_t area_offset = static_cast<std::size_t>(position - mapped_offset);
+	last_read_end = position + read_size;
+	has_last_read = true;
+
+	return libecap::Area(mapped_start + area_offset, read_size, current_mapping);
 }
 
 //------------------------------------------------------------------------------
@@ -329,19 +359,7 @@ void ContentFileIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filte
 //------------------------------------------------------------------------------
 std::uint64_t ContentFileIO::GetLength() const
 {
-	struct stat statbuf;
-
-	if (::fstat(fd, &statbuf) == -1) {
-		const int error = errno;
-		const std::string msg =
-			"Failed to get file size of " +
-			filename + ": " + std::strerror(error);
-
-		Log(libecap::flXaction | libecap::ilNormal) << msg;
-		throw libecap::TextException(msg);
-	}
-
-	return static_cast<std::uint64_t>(statbuf.st_size);
+	return file_size;
 }
 
 //------------------------------------------------------------------------------
@@ -357,11 +375,41 @@ void ContentFileIO::OpenFile()
 		Log(libecap::flXaction | libecap::ilNormal) << msg;
 		throw libecap::TextException(msg);
 	}
+
+	struct stat statbuf;
+	if (::fstat(fd, &statbuf) == -1) {
+		const int error = errno;
+		::close(fd);
+		fd = -1;
+		throw libecap::TextException(
+			std::string("Failed to get file size of ") + filename +
+			": " + std::strerror(error));
+	}
+	if (statbuf.st_size < 0) {
+		::close(fd);
+		fd = -1;
+		throw libecap::TextException("Invalid content file size");
+	}
+
+	file_size = static_cast<std::uint64_t>(statbuf.st_size);
+	current_mapping.reset();
+	mapped_start = 0;
+	mapped_offset = 0;
+	mapped_size = 0;
+	has_last_read = false;
+	window_size = initial_window_size;
 }
 
 //------------------------------------------------------------------------------
 void ContentFileIO::CloseFile()
 {
+	current_mapping.reset();
+	mapped_start = 0;
+	mapped_offset = 0;
+	mapped_size = 0;
+	has_last_read = false;
+	window_size = initial_window_size;
+
 	if (fd != -1) {
 		const int result = ::close(fd);
 		const int error = errno;

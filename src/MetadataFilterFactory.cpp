@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
 
 #include "Config.hpp"
 #include "ExivMetadataFilter.hpp"
@@ -33,7 +34,7 @@ class FilterRegistry {
 public:
 	void RegisterFilter(libecap::shared_ptr<ExifAdapter::MetadataFilter> filter)
 	{
-		filters.emplace_back(filter);
+		filters.emplace_back(std::move(filter));
 	}
 
 	const ExifAdapter::MetadataFilterFactory::MetadataFilterList& GetFilters()
@@ -62,7 +63,7 @@ static FilterRegistry& GetFilterRegistry()
 			if (filter->DisableMimeTypes(excluded_types) != 0) {
 				ExifAdapter::Log(libecap::flXaction | libecap::ilDebug)
 					<< "registered " << name;
-				registry.RegisterFilter(filter);
+				registry.RegisterFilter(std::move(filter));
 			}
 		};
 

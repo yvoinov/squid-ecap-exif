@@ -3,6 +3,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <utility>
 
 #include <libecap/common/registry.h>
 #include <libecap/host/host.h>
@@ -15,8 +16,8 @@ struct PendingLogMessage {
 	libecap::LogVerbosity verbosity;
 	std::string message;
 
-	PendingLogMessage(const libecap::LogVerbosity& aVerbosity, const std::string& aMessage)
-		: verbosity(aVerbosity), message(aMessage) {}
+	PendingLogMessage(const libecap::LogVerbosity& aVerbosity, std::string aMessage)
+		: verbosity(aVerbosity), message(std::move(aMessage)) {}
 };
 
 // Worker threads must defer all host logging until the host event loop resumes.

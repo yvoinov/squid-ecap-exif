@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <system_error>
+#include <utility>
 
 #include <libecap/common/errors.h>
 
@@ -20,7 +21,8 @@ namespace {
 
 constexpr long async_event_poll_interval_usec = 10000;
 
-std::size_t defaultWorkerCount() {
+std::size_t defaultWorkerCount()
+{
 	const unsigned int thr_count = std::thread::hardware_concurrency();
 	return thr_count > 0 ? static_cast<std::size_t>(thr_count) : 1;
 }
@@ -84,8 +86,7 @@ void Service::start()
 	try {
 		for (std::size_t i = 0; i < worker_count; ++i)
 			workers.emplace_back(&Service::worker, this);
-	}
-	catch (const std::system_error &e) {
+	} catch (const std::system_error &e) {
 		{
 			std::lock_guard<std::mutex> lock(work_mutex);
 			stopping = true;
@@ -177,24 +178,24 @@ Service::MadeXactionPointer Service::makeXaction(libecap::host::Xaction *hostx)
 	return x;
 }
 
-bool Service::enqueue(const libecap::shared_ptr<Xaction> &x)
+bool Service::enqueue(libecap::shared_ptr<Xaction> x)
 {
 	{
 		std::lock_guard<std::mutex> lock(work_mutex);
 		if (stopping) return false;
-		work_queue.push_back(x);
+		work_queue.push_back(std::move(x));
 	}
 	work_condition.notify_one();
 	return true;
 }
 
-void Service::ready(const libecap::shared_ptr<Xaction> &x)
+void Service::ready(libecap::shared_ptr<Xaction> x)
 {
 	std::lock_guard<std::mutex> work_lock(work_mutex);
 	if (stopping) return;
 
 	std::lock_guard<std::mutex> ready_lock(ready_mutex);
-	ready_queue.push_back(x);
+	ready_queue.push_back(std::move(x));
 }
 
 void Service::worker()
@@ -213,13 +214,13 @@ void Service::worker()
 				return;
 			}
 
-			x = work_queue.front();
+			x = std::move(work_queue.front());
 			work_queue.pop_front();
 			++active_work;
 		}
 
 		x->process();
-		ready(x);
+		ready(std::move(x));
 
 		{
 			std::lock_guard<std::mutex> lock(work_mutex);

@@ -18,25 +18,27 @@ static std::uint64_t MEMORY_FILESIZE_LIMIT = 512 * 1024;
 
 //------------------------------------------------------------------------------
 namespace {
-	std::vector<std::string> split(const std::string& value, char delim)
-	{
-		std::vector<std::string> result;
-		std::string::size_type begin = 0;
 
-		while (begin < value.size()) {
-			const std::string::size_type end = value.find(delim, begin);
+std::vector<std::string> split(const std::string& value, char delim)
+{
+	std::vector<std::string> result;
+	std::string::size_type begin = 0;
 
-			if (end == std::string::npos) {
-				result.emplace_back(value.substr(begin));
-				break;
-			}
+	while (begin < value.size()) {
+		const std::string::size_type end = value.find(delim, begin);
 
-			result.emplace_back(value.substr(begin, end - begin));
-			begin = end + 1;
+		if (end == std::string::npos) {
+			result.emplace_back(value.substr(begin));
+			break;
 		}
 
-		return result;
+		result.emplace_back(value.substr(begin, end - begin));
+		begin = end + 1;
 	}
+
+	return result;
+}
+
 }
 
 //------------------------------------------------------------------------------
@@ -52,9 +54,7 @@ Config::Config() : tmp_filename_format(TMP_FILENAME_FORMAT),
 	memory_filesize_limit(MEMORY_FILESIZE_LIMIT), worker_count(0) {}
 
 //------------------------------------------------------------------------------
-void Config::visit(
-	const libecap::Name& name,
-	const libecap::Area& area_value)
+void Config::visit(const libecap::Name& name, const libecap::Area& area_value)
 {
 	const std::string value = area_value.toString();
 

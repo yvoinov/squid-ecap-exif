@@ -207,6 +207,7 @@ Mp4MetadataFilter::Mp4MetadataFilter() {
 	mime_types.push_back("video/mp4");
 	mime_types.push_back("video/quicktime");
 }
+
 //------------------------------------------------------------------------------
 Mp4MetadataFilter::~Mp4MetadataFilter() {}
 
@@ -264,8 +265,7 @@ void Mp4MetadataFilter::ProcessFile(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-void Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer,
-	libecap::size_type* size)
+void Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
 {
 	if (!buffer || !*buffer || !size || *size < 16)
 		throw MetadataFilter::Exception("Invalid MP4 buffer");
@@ -305,8 +305,7 @@ bool Mp4MetadataFilter::CanProcess(const std::string& path) const
 }
 
 //------------------------------------------------------------------------------
-bool Mp4MetadataFilter::CanProcess(std::uint8_t* buffer,
-	libecap::size_type size) const
+bool Mp4MetadataFilter::CanProcess(std::uint8_t* buffer, libecap::size_type size) const
 {
 	return buffer && size >= 16 && IsFtypSupported(buffer,
 		static_cast<std::size_t>(size));

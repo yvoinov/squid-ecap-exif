@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <limits>
 #include <utility>
 
@@ -26,17 +27,18 @@ public:
 	FormData(std::string headers,
 		libecap::shared_ptr<ContentIO> content,
 		libecap::shared_ptr<MetadataFilter> filter)
-		: headers(std::move(headers)), headers_with_crlf(CRLF + this->headers),
+		: headers_with_crlf(std::move(headers)),
 		  content(std::move(content)), filter(std::move(filter)),
-		  parser_state(false), finished(false) {}
+		  parser_state(false), finished(false) {
+		headers_with_crlf.insert(0, CRLF);
+	}
 
 	libecap::size_type GetLength()
 	{
-		return headers.length() + content->GetLength();
+		return headers_with_crlf.length() - CRLF.size() + content->GetLength();
 	}
 
-	const std::string headers;
-	const std::string headers_with_crlf;
+	std::string headers_with_crlf;
 	libecap::shared_ptr<ContentIO> content;
 	libecap::shared_ptr<MetadataFilter> filter;
 	std::string pending;
@@ -122,121 +124,252 @@ MultipartContentIO::MultipartContentIO(const std::string& content_type,
 MultipartContentIO::~MultipartContentIO() {}
 
 //------------------------------------------------------------------------------
+namespace {
+
+std::size_t find_sequence(const char* data, std::size_t size,
+	const std::string& sequence)
+{
+	if (sequence.empty() || sequence.size() > size)
+		return std::string::npos;
+
+	const char* current = data;
+	const char* end = data + (size - sequence.size() + 1);
+	while (current < end) {
+		current = static_cast<const char*>(std::memchr(
+			current, sequence[0], static_cast<std::size_t>(end - current)));
+		if (!current) return std::string::npos;
+		if (std::memcmp(current, sequence.data(), sequence.size()) == 0)
+			return static_cast<std::size_t>(current - data);
+		++current;
+	}
+
+	return std::string::npos;
+}
+
+std::size_t find_combined(const std::string& pending, const char* data,
+	std::size_t size, const std::string& sequence)
+{
+	const std::size_t pos = pending.find(sequence);
+	if (pos != std::string::npos) return pos;
+
+	const std::size_t first_crossing = pending.size() >= sequence.size() ?
+		pending.size() - sequence.size() + 1 : 0;
+	for (std::size_t i = first_crossing; i < pending.size(); ++i) {
+		const std::size_t pending_size = pending.size() - i;
+		const std::size_t data_size = sequence.size() - pending_size;
+		if (data_size <= size &&
+			std::memcmp(pending.data() + i, sequence.data(), pending_size) == 0 &&
+			std::memcmp(data, sequence.data() + pending_size, data_size) == 0)
+			return i;
+	}
+
+	const std::size_t pos_in_data = find_sequence(data, size, sequence);
+	return pos_in_data == std::string::npos ? pos_in_data :
+		pending.size() + pos_in_data;
+}
+
+bool combined_equals(const std::string& pending, const char* data,
+	std::size_t size, std::size_t pos, const std::string& sequence,
+	std::size_t sequence_size)
+{
+	if (pos > pending.size() + size ||
+		sequence_size > pending.size() + size - pos)
+		return false;
+
+	const std::size_t pending_size = pos < pending.size() ?
+		std::min(sequence_size, pending.size() - pos) : 0;
+	if (pending_size && std::memcmp(
+		pending.data() + pos, sequence.data(), pending_size) != 0)
+		return false;
+
+	const std::size_t data_size = sequence_size - pending_size;
+	if (!data_size) return true;
+
+	const std::size_t data_pos = pos + pending_size - pending.size();
+	return data_pos <= size && data_size <= size - data_pos &&
+		std::memcmp(data + data_pos, sequence.data() + pending_size,
+			data_size) == 0;
+}
+
+enum DelimiterStatus {
+	DELIMITER_NOT_FOUND,
+	DELIMITER_INCOMPLETE,
+	DELIMITER_INVALID,
+	DELIMITER_PART,
+	DELIMITER_CLOSE
+};
+
+DelimiterStatus find_delimiter(const std::string& pending, const char* data,
+	std::size_t size, const std::string& sequence, std::size_t& pos)
+{
+	pos = find_combined(pending, data, size, sequence);
+	if (pos == std::string::npos) return DELIMITER_NOT_FOUND;
+
+	const std::size_t suffix = pos + sequence.size();
+	const std::size_t available = pending.size() + size - suffix;
+	if (available < 2) return DELIMITER_INCOMPLETE;
+
+	if (combined_equals(pending, data, size, suffix, CLOSING, CLOSING.size())) {
+		if (available < 4) return DELIMITER_INCOMPLETE;
+		return combined_equals(pending, data, size, suffix + 2, CRLF, CRLF.size()) ?
+			DELIMITER_CLOSE : DELIMITER_INVALID;
+	}
+
+	return combined_equals(pending, data, size, suffix, CRLF, CRLF.size()) ?
+		DELIMITER_PART : DELIMITER_INVALID;
+}
+
+}
+
+// Stage only an incomplete delimiter suffix or an unfinished part header.
 libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 {
 	FormData& parser = *fields.front();
 	if (parser.finished) return data.size;
 
-	if (data.size)
-		parser.pending.append(data.start, data.size);
+	const char* input = data.start;
+	std::size_t input_size = data.size;
+
+	const auto consume = [&parser, &input, &input_size](std::size_t bytes) {
+		if (bytes < parser.pending.size()) {
+			parser.pending.erase(0, bytes);
+			return;
+		}
+
+		bytes -= parser.pending.size();
+		parser.pending.clear();
+		if (bytes) input += bytes;
+		input_size -= bytes;
+	};
+
+	const auto append = [this, &parser, &input](std::size_t pos, std::size_t size) {
+		if (!size) return;
+
+		if (pos < parser.pending.size()) {
+			const std::size_t pending_size = std::min(
+				size, parser.pending.size() - pos);
+			AppendData(parser.pending.data() + pos, pending_size);
+			pos += pending_size;
+			size -= pending_size;
+		}
+
+		if (size)
+			AppendData(input + (pos - parser.pending.size()), size);
+	};
+
+	const auto retain = [&parser, &input](std::size_t pos, std::size_t size) {
+		if (!size) {
+			parser.pending.clear();
+			return;
+		}
+
+		if (pos < parser.pending.size()) {
+			const std::size_t pending_size = std::min(
+				size, parser.pending.size() - pos);
+			parser.pending.erase(0, pos);
+			parser.pending.resize(pending_size);
+			if (size > pending_size)
+				parser.pending.append(input, size - pending_size);
+		} else {
+			parser.pending.assign(input + (pos - parser.pending.size()), size);
+		}
+	};
 
 	for (;;) {
 		switch (parse_state) {
 			case LOOK_FOR_BOUNDARY:
 				{
-					const std::size_t pos = parser.pending.find(boundary);
-					if (pos == std::string::npos) {
-						std::size_t keep = std::min(
-							parser.pending.size(), boundary.size() - 1);
-						while (keep && parser.pending.compare(
-							parser.pending.size() - keep, keep,
-							boundary, 0, keep) != 0)
+					std::size_t pos;
+					const DelimiterStatus status = find_delimiter(
+						parser.pending, input, input_size, boundary, pos);
+					const std::size_t total = parser.pending.size() + input_size;
+					if (status == DELIMITER_NOT_FOUND) {
+						std::size_t keep = std::min(total, boundary.size() - 1);
+						while (keep && !combined_equals(parser.pending, input,
+							input_size, total - keep, boundary, keep))
 							--keep;
-						parser.pending.erase(0, parser.pending.size() - keep);
+						retain(total - keep, keep);
 						return data.size;
 					}
-
-					const std::size_t suffix = pos + boundary.size();
-					if (parser.pending.size() - suffix < 2) {
-						parser.pending.erase(0, pos);
+					if (status == DELIMITER_INCOMPLETE) {
+						retain(pos, total - pos);
 						return data.size;
 					}
-
-					const std::string delimiter = parser.pending.substr(suffix, 2);
-					if (delimiter == CLOSING) {
-						if (parser.pending.size() - suffix - 2 < CRLF.size())
-							return data.size;
-						if (parser.pending.compare(suffix + 2, CRLF.size(), CRLF) == 0) {
-							parser.pending.clear();
-							parser.finished = true;
-							return data.size;
-						}
-					}
-					if (delimiter != CRLF) {
-						parser.pending.erase(0, pos + 1);
+					if (status == DELIMITER_INVALID) {
+						consume(pos + 1);
 						continue;
 					}
-
-					parser.pending.erase(0, suffix + 2);
-					parse_state = PARSE_HEADERS;
-					continue;
-				}
-			case PARSE_HEADERS:
-				{
-					const std::size_t pos = parser.pending.find(HEADER_END);
-					if (pos == std::string::npos)
-						return data.size;
-
-					const std::size_t headers_size = pos + CRLF.size() * 2;
-					ParseHeaders(parser.pending.data(), headers_size);
-					parser.pending.erase(0, headers_size);
-					parse_state = PROCESS_DATA;
-					continue;
-				}
-			case PROCESS_DATA:
-				{
-					const std::size_t pos = parser.pending.find(boundary_with_crlf);
-					if (pos == std::string::npos) {
-						std::size_t keep = std::min(
-							parser.pending.size(), boundary_with_crlf.size() - 1);
-						while (keep && parser.pending.compare(
-							parser.pending.size() - keep, keep,
-							boundary_with_crlf, 0, keep) != 0)
-							--keep;
-
-						const std::size_t append_size = parser.pending.size() - keep;
-						if (append_size)
-							AppendData(parser.pending.data(), append_size);
-						parser.pending.erase(0, append_size);
-						return data.size;
-					}
-
-					const std::size_t suffix = pos + boundary_with_crlf.size();
-					if (parser.pending.size() - suffix < 2) {
-						if (pos)
-							AppendData(parser.pending.data(), pos);
-						parser.pending.erase(0, pos);
-						return data.size;
-					}
-
-					const std::string delimiter = parser.pending.substr(suffix, 2);
-					if (delimiter == CLOSING) {
-						if (parser.pending.size() - suffix - 2 < CRLF.size()) {
-							if (pos)
-								AppendData(parser.pending.data(), pos);
-							parser.pending.erase(0, pos);
-							return data.size;
-						}
-						if (parser.pending.compare(suffix + 2, CRLF.size(), CRLF) != 0) {
-							AppendData(parser.pending.data(), pos + 1);
-							parser.pending.erase(0, pos + 1);
-							continue;
-						}
-					} else if (delimiter != CRLF) {
-						AppendData(parser.pending.data(), pos + 1);
-						parser.pending.erase(0, pos + 1);
-						continue;
-					}
-
-					if (pos)
-						AppendData(parser.pending.data(), pos);
-					parser.pending.erase(0, suffix + 2);
-					if (delimiter == CLOSING) {
+					if (status == DELIMITER_CLOSE) {
 						parser.pending.clear();
 						parser.finished = true;
 						return data.size;
 					}
 
+					consume(pos + boundary.size() + 2);
+					parse_state = PARSE_HEADERS;
+					continue;
+				}
+
+			case PARSE_HEADERS:
+				{
+					const std::size_t pos = find_combined(
+						parser.pending, input, input_size, HEADER_END);
+					if (pos == std::string::npos) {
+						if (input_size) parser.pending.append(input, input_size);
+						return data.size;
+					}
+
+					const std::size_t headers_size = pos + HEADER_END.size();
+					if (parser.pending.empty())
+						ParseHeaders(input, headers_size);
+					else if (headers_size <= parser.pending.size())
+						ParseHeaders(parser.pending.data(), headers_size);
+					else {
+						const std::size_t extra = headers_size - parser.pending.size();
+						parser.pending.append(input, extra);
+						input += extra;
+						input_size -= extra;
+						ParseHeaders(parser.pending.data(), headers_size);
+					}
+					consume(headers_size);
+					parse_state = PROCESS_DATA;
+					continue;
+				}
+			case PROCESS_DATA:
+				{
+					std::size_t pos;
+					const DelimiterStatus status = find_delimiter(
+						parser.pending, input, input_size, boundary_with_crlf, pos);
+					const std::size_t total = parser.pending.size() + input_size;
+					if (status == DELIMITER_NOT_FOUND) {
+						std::size_t keep = std::min(
+							total, boundary_with_crlf.size() - 1);
+						while (keep && !combined_equals(parser.pending, input,
+							input_size, total - keep, boundary_with_crlf, keep))
+							--keep;
+						append(0, total - keep);
+						retain(total - keep, keep);
+						return data.size;
+					}
+					if (status == DELIMITER_INCOMPLETE) {
+						append(0, pos);
+						retain(pos, total - pos);
+						return data.size;
+					}
+					if (status == DELIMITER_INVALID) {
+						append(0, pos + 1);
+						consume(pos + 1);
+						continue;
+					}
+
+					append(0, pos);
+					if (status == DELIMITER_CLOSE) {
+						parser.pending.clear();
+						parser.finished = true;
+						return data.size;
+					}
+
+					consume(pos + boundary_with_crlf.size() + 2);
 					parse_state = PARSE_HEADERS;
 					continue;
 				}
