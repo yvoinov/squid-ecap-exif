@@ -6,7 +6,6 @@
 #include <limits>
 #include <utility>
 
-#include <libecap/common/errors.h>
 
 #include "Constants.hpp"
 #include "ContentIOFactory.hpp"
@@ -107,9 +106,8 @@ MultipartContentIO::MultipartContentIO(const std::string& content_type,
 	}
 
 	if (boundary.empty()) {
-		std::string msg = "boundary not found";
-		Log(libecap::flXaction | libecap::ilNormal) << msg;
-		throw libecap::TextException(msg);
+		Log(libecap::flXaction | libecap::ilNormal) << "boundary not found";
+		return;
 	}
 
 	boundary_with_crlf = Constants::CRLF + boundary;
@@ -239,18 +237,17 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 	};
 
 	const auto append = [this, &parser, &input](std::size_t pos, std::size_t size) {
-		if (!size) return;
+		if (!size) return true;
 
 		if (pos < parser.pending.size()) {
 			const std::size_t pending_size = std::min(
 				size, parser.pending.size() - pos);
-			AppendData(parser.pending.data() + pos, pending_size);
+			if (!AppendData(parser.pending.data() + pos, pending_size)) return false;
 			pos += pending_size;
 			size -= pending_size;
 		}
 
-		if (size)
-			AppendData(input + (pos - parser.pending.size()), size);
+		return !size || AppendData(input + (pos - parser.pending.size()), size);
 	};
 
 	const auto retain = [&parser, &input](std::size_t pos, std::size_t size) {
@@ -316,16 +313,16 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 					}
 
 					const std::size_t headers_size = pos + Constants::HEADER_END.size();
-					if (parser.pending.empty())
-						ParseHeaders(input, headers_size);
-					else if (headers_size <= parser.pending.size())
-						ParseHeaders(parser.pending.data(), headers_size);
-					else {
+					if (parser.pending.empty()) {
+						if (!ParseHeaders(input, headers_size)) return 0;
+					} else if (headers_size <= parser.pending.size()) {
+						if (!ParseHeaders(parser.pending.data(), headers_size)) return 0;
+					} else {
 						const std::size_t extra = headers_size - parser.pending.size();
 						parser.pending.append(input, extra);
 						input += extra;
 						input_size -= extra;
-						ParseHeaders(parser.pending.data(), headers_size);
+						if (!ParseHeaders(parser.pending.data(), headers_size)) return 0;
 					}
 					consume(headers_size);
 					parse_state = PROCESS_DATA;
@@ -343,22 +340,22 @@ libecap::size_type MultipartContentIO::Write(const libecap::Area& data)
 						while (keep && !combined_equals(parser.pending, input,
 							input_size, total - keep, boundary_with_crlf, keep))
 							--keep;
-						append(0, total - keep);
+						if (!append(0, total - keep)) return 0;
 						retain(total - keep, keep);
 						return data.size;
 					}
 					if (status == DELIMITER_INCOMPLETE) {
-						append(0, pos);
+						if (!append(0, pos)) return 0;
 						retain(pos, total - pos);
 						return data.size;
 					}
 					if (status == DELIMITER_INVALID) {
-						append(0, pos + 1);
+						if (!append(0, pos + 1)) return 0;
 						consume(pos + 1);
 						continue;
 					}
 
-					append(0, pos);
+					if (!append(0, pos)) return 0;
 					if (status == DELIMITER_CLOSE) {
 						parser.pending.clear();
 						parser.finished = true;
@@ -436,20 +433,27 @@ libecap::Area MultipartContentIO::Read(libecap::size_type offset, libecap::size_
 }
 
 //------------------------------------------------------------------------------
-void MultipartContentIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter)
+ContentIO::FilterResult MultipartContentIO::ApplyFilter(
+	const libecap::shared_ptr<MetadataFilter>& filter, std::string& error)
 {
 	static_cast<void>(filter);
 
 	for (const auto& form_data : fields) {
 		if (form_data->parser_state || !form_data->filter) continue;
 
-		try {
-			form_data->content->ApplyFilter(form_data->filter);
-		} catch (const MetadataFilter::Exception& e) {
-			Log(libecap::flXaction | libecap::ilDebug)
-				<< "failed to apply filter " << e.what();
+		std::string part_error;
+		const FilterResult result =
+			form_data->content->ApplyFilter(form_data->filter, part_error);
+		if (result == FilterResult::Failed) {
+			error = part_error;
+			return FilterResult::Failed;
 		}
+		if (result == FilterResult::FilterFailed)
+			Log(libecap::flXaction | libecap::ilDebug)
+				<< "failed to apply multipart part filter: " << part_error;
 	}
+
+	return FilterResult::Success;
 }
 
 //------------------------------------------------------------------------------
@@ -470,13 +474,22 @@ std::uint64_t MultipartContentIO::GetLength() const
 }
 
 //------------------------------------------------------------------------------
-bool MultipartContentIO::IsComplete() const
+bool MultipartContentIO::HasError(std::string& error) const
 {
-	return fields.front()->finished;
+	for (const auto& form_data : fields)
+		if (!form_data->parser_state && form_data->content->HasError(error))
+			return true;
+	return false;
 }
 
 //------------------------------------------------------------------------------
-void MultipartContentIO::ParseHeaders(const char* data, libecap::size_type size)
+bool MultipartContentIO::IsComplete() const
+{
+	return !boundary.empty() && fields.front()->finished;
+}
+
+//------------------------------------------------------------------------------
+bool MultipartContentIO::ParseHeaders(const char* data, libecap::size_type size)
 {
 	std::string headers(data, size);
 	const std::string content_type = GetContentTypeFromHeaders(headers);
@@ -489,21 +502,23 @@ void MultipartContentIO::ParseHeaders(const char* data, libecap::size_type size)
 		Log(libecap::flXaction | libecap::ilDebug)
 			<< "can't create filter for type " << content_type;
 
-	fields.emplace_back(
-		libecap::shared_ptr<FormData>(new FormData(
-			std::move(headers),
-			ContentIOFactory::CreateContentIO(
-				content_type,
-				content_length,
-				store_in_memory,
-				0),
-			std::move(filter))));
+	libecap::shared_ptr<ContentIO> content = ContentIOFactory::CreateContentIO(
+		content_type, content_length, store_in_memory, 0);
+	if (!content) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to create multipart part storage";
+		return false;
+	}
+
+	fields.emplace_back(libecap::shared_ptr<FormData>(new FormData(
+		std::move(headers), std::move(content), std::move(filter))));
+	return true;
 }
 
 //------------------------------------------------------------------------------
-void MultipartContentIO::AppendData(const char* data, libecap::size_type size)
+bool MultipartContentIO::AppendData(const char* data, libecap::size_type size)
 {
-	fields.back()->content->Write(libecap::Area(data, size));
+	return fields.back()->content->Write(libecap::Area(data, size)) == size;
 }
 
 //------------------------------------------------------------------------------

@@ -76,34 +76,40 @@ bool IsAdobeXmpUuid(const std::uint8_t* data, const Atom& atom)
 			ExifAdapter::Constants::ADOBE_XMP_UUID.data(), ExifAdapter::Constants::ADOBE_XMP_UUID.size()) == 0;
 }
 
-void ProcessMetadataFields(std::uint8_t* data, const Atom& atom, bool modify)
+bool ProcessMetadataFields(std::uint8_t* data, const Atom& atom, bool modify,
+	std::string& error)
 {
 	if (IsType(atom.type, "mvhd") || IsType(atom.type, "tkhd") ||
 		IsType(atom.type, "mdhd")) {
-		if (atom.size < 20)
-			throw ExifAdapter::MetadataFilter::Exception(
-				"Invalid MP4 time header");
+		if (atom.size < 20) {
+			error = "Invalid MP4 time header";
+			return false;
+		}
 
 		const std::uint8_t version = data[8];
 		std::size_t time_size = 0;
 		if (version == 0) time_size = 8;
 		else if (version == 1) time_size = 16;
-		else return;
+		else return true;
 
-		if (atom.size < 12 + time_size)
-			throw ExifAdapter::MetadataFilter::Exception(
-				"Truncated MP4 time header");
+		if (atom.size < 12 + time_size) {
+			error = "Truncated MP4 time header";
+			return false;
+		}
 
 		if (modify)
 			std::memset(data + 12, 0, time_size);
 	} else if (IsType(atom.type, "hdlr")) {
-		if (atom.size < 32)
-			throw ExifAdapter::MetadataFilter::Exception(
-				"Invalid MP4 handler atom");
+		if (atom.size < 32) {
+			error = "Invalid MP4 handler atom";
+			return false;
+		}
 
 		if (modify && atom.size > 32)
 			std::memset(data + 32, 0, atom.size - 32);
 	}
+
+	return true;
 }
 
 bool IsContainer(const std::uint8_t* type)
@@ -115,19 +121,21 @@ bool IsContainer(const std::uint8_t* type)
 	return false;
 }
 
-void ProcessAtoms(std::uint8_t* data, std::size_t size,
-	bool modify, std::size_t depth = 0)
+bool ProcessAtoms(std::uint8_t* data, std::size_t size, bool modify,
+	std::string& error, std::size_t depth = 0)
 {
-	if (depth > 32)
-		throw ExifAdapter::MetadataFilter::Exception(
-			"MP4 atom nesting is too deep");
+	if (depth > 32) {
+		error = "MP4 atom nesting is too deep";
+		return false;
+	}
 
 	std::size_t position = 0;
 	while (position < size) {
 		Atom atom;
-		if (!ReadAtom(data + position, size - position, atom))
-			throw ExifAdapter::MetadataFilter::Exception(
-				"Invalid MP4 atom structure");
+		if (!ReadAtom(data + position, size - position, atom)) {
+			error = "Invalid MP4 atom structure";
+			return false;
+		}
 
 		std::uint8_t* atom_data = data + position;
 		const bool metadata = IsType(atom.type, "meta") ||
@@ -143,14 +151,18 @@ void ProcessAtoms(std::uint8_t* data, std::size_t size,
 					atom.size - free_header_size);
 			}
 		} else {
-			ProcessMetadataFields(atom_data, atom, modify);
-			if (IsContainer(atom.type))
-				ProcessAtoms(atom_data + atom.header_size,
-					atom.size - atom.header_size, modify, depth + 1);
+			if (!ProcessMetadataFields(atom_data, atom, modify, error))
+				return false;
+			if (IsContainer(atom.type) && !ProcessAtoms(
+					atom_data + atom.header_size,
+					atom.size - atom.header_size, modify, error, depth + 1))
+				return false;
 		}
 
 		position += atom.size;
 	}
+
+	return true;
 }
 
 bool IsValidBrand(const std::uint8_t* brand)
@@ -204,71 +216,78 @@ Mp4MetadataFilter::Mp4MetadataFilter() {
 Mp4MetadataFilter::~Mp4MetadataFilter() {}
 
 //------------------------------------------------------------------------------
-void Mp4MetadataFilter::ProcessFile(const std::string& path)
+bool Mp4MetadataFilter::ProcessFile(const std::string& path, std::string& error)
 {
 	const int fd = ::open(path.c_str(), O_RDWR);
-	if (fd == -1)
-		throw MetadataFilter::Exception(
-			std::string("Failed to open MP4 file: ") + std::strerror(errno));
+	if (fd == -1) {
+		error = std::string("Failed to open MP4 file: ") + std::strerror(errno);
+		return false;
+	}
 
 	struct stat statbuf;
 	if (::fstat(fd, &statbuf) == -1) {
-		const int error = errno;
+		const int system_error = errno;
 		::close(fd);
-		throw MetadataFilter::Exception(
-			std::string("Failed to stat MP4 file: ") + std::strerror(error));
+		error = std::string("Failed to stat MP4 file: ") + std::strerror(system_error);
+		return false;
 	}
 
 	if (statbuf.st_size < 16 ||
 		static_cast<std::uintmax_t>(statbuf.st_size) >
 			static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max())) {
 		::close(fd);
-		throw MetadataFilter::Exception("Invalid MP4 file size");
+		error = "Invalid MP4 file size";
+		return false;
 	}
 
 	const std::size_t file_size = static_cast<std::size_t>(statbuf.st_size);
 	void* mapping = ::mmap(nullptr, file_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	const int map_error = errno;
 	::close(fd);
-	if (mapping == MAP_FAILED)
-		throw MetadataFilter::Exception(
-			std::string("Failed to map MP4 file: ") + std::strerror(map_error));
-
-	try {
-		std::uint8_t* data = static_cast<std::uint8_t*>(mapping);
-		if (!IsFtypSupported(data, file_size))
-			throw MetadataFilter::Exception("File format is not supported");
-
-		// Validate the complete atom tree before changing any bytes.
-		ProcessAtoms(data, file_size, false);
-		ProcessAtoms(data, file_size, true);
-
-		if (::msync(mapping, file_size, MS_SYNC) == -1)
-			throw MetadataFilter::Exception(
-				std::string("Failed to sync MP4 file: ") + std::strerror(errno));
-	} catch (...) {
-		::munmap(mapping, file_size);
-		throw;
+	if (mapping == MAP_FAILED) {
+		error = std::string("Failed to map MP4 file: ") + std::strerror(map_error);
+		return false;
 	}
 
-	if (::munmap(mapping, file_size) == -1)
-		throw MetadataFilter::Exception(
-			std::string("Failed to unmap MP4 file: ") + std::strerror(errno));
+	std::uint8_t* data = static_cast<std::uint8_t*>(mapping);
+	bool processed = IsFtypSupported(data, file_size);
+	if (!processed)
+		error = "File format is not supported";
+
+	// Validate the complete atom tree before changing any bytes.
+	if (processed) processed = ProcessAtoms(data, file_size, false, error);
+	if (processed) processed = ProcessAtoms(data, file_size, true, error);
+
+	if (processed && ::msync(mapping, file_size, MS_SYNC) == -1) {
+		error = std::string("Failed to sync MP4 file: ") + std::strerror(errno);
+		processed = false;
+	}
+
+	if (::munmap(mapping, file_size) == -1) {
+		error = std::string("Failed to unmap MP4 file: ") + std::strerror(errno);
+		processed = false;
+	}
+
+	return processed;
 }
 
 //------------------------------------------------------------------------------
-void Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
+bool Mp4MetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size, std::string& error)
 {
-	if (!buffer || !*buffer || !size || *size < 16)
-		throw MetadataFilter::Exception("Invalid MP4 buffer");
+	if (!buffer || !*buffer || !size || *size < 16) {
+		error = "Invalid MP4 buffer";
+		return false;
+	}
 
 	std::uint8_t* data = *buffer;
 	const std::size_t data_size = static_cast<std::size_t>(*size);
-	if (!IsFtypSupported(data, data_size))
-		throw MetadataFilter::Exception("File format is not supported");
+	if (!IsFtypSupported(data, data_size)) {
+		error = "File format is not supported";
+		return false;
+	}
 
-	ProcessAtoms(data, data_size, false);
-	ProcessAtoms(data, data_size, true);
+	return ProcessAtoms(data, data_size, false, error) &&
+		ProcessAtoms(data, data_size, true, error);
 }
 
 //------------------------------------------------------------------------------

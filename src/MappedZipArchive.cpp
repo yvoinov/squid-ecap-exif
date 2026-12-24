@@ -15,7 +15,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <libecap/common/errors.h>
 
 using namespace ExifAdapter;
 
@@ -355,9 +354,13 @@ zip_int64_t SourceCallback(void* user_data, void* data,
 	}
 }
 
-SourceState* CreateState(const std::string& path)
+SourceState* CreateState(const std::string& path, std::string& error)
 {
-	SourceState* state = new SourceState;
+	SourceState* state = new (std::nothrow) SourceState;
+	if (!state) {
+		error = "Failed to allocate mapped ZIP state";
+		return nullptr;
+	}
 	state->path = path;
 	state->temporary_path.clear();
 	state->input_fd = -1;
@@ -372,28 +375,28 @@ SourceState* CreateState(const std::string& path)
 
 	state->input_fd = ::open(path.c_str(), O_RDONLY);
 	if (state->input_fd == -1) {
-		const int error = errno;
+		const int system_error = errno;
 		Cleanup(state);
-		throw libecap::TextException(
-			std::string("Failed to open mapped ZIP input: ") + std::strerror(error));
+		error = std::string("Failed to open mapped ZIP input: ") + std::strerror(system_error);
+		return nullptr;
 	}
 
 	struct stat statbuf;
 	if (::fstat(state->input_fd, &statbuf) == -1) {
-		const int error = errno;
+		const int system_error = errno;
 		Cleanup(state);
-		throw libecap::TextException(
-			std::string("Failed to stat mapped ZIP input: ") + std::strerror(error));
+		error = std::string("Failed to stat mapped ZIP input: ") + std::strerror(system_error);
+		return nullptr;
 	}
 	if (statbuf.st_size < 0 ||
 		static_cast<std::uintmax_t>(statbuf.st_size) >
 			static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max()) ||
 		static_cast<std::uintmax_t>(statbuf.st_size) >
 			static_cast<std::uintmax_t>(std::numeric_limits<zip_int64_t>::max())) {
-		const int error = EOVERFLOW;
+		const int system_error = EOVERFLOW;
 		Cleanup(state);
-		throw libecap::TextException(
-			std::string("Invalid mapped ZIP input size: ") + std::strerror(error));
+		error = std::string("Invalid mapped ZIP input size: ") + std::strerror(system_error);
+		return nullptr;
 	}
 
 	state->input_size = static_cast<std::size_t>(statbuf.st_size);
@@ -401,10 +404,10 @@ SourceState* CreateState(const std::string& path)
 		state->input_mapping = ::mmap(nullptr, state->input_size,
 			PROT_READ, MAP_PRIVATE, state->input_fd, 0);
 		if (state->input_mapping == MAP_FAILED) {
-			const int error = errno;
+			const int system_error = errno;
 			Cleanup(state);
-			throw libecap::TextException(
-				std::string("Failed to map ZIP input: ") + std::strerror(error));
+			error = std::string("Failed to map ZIP input: ") + std::strerror(system_error);
+			return nullptr;
 		}
 	}
 
@@ -414,29 +417,31 @@ SourceState* CreateState(const std::string& path)
 }
 
 //------------------------------------------------------------------------------
-MappedZipArchive::MappedZipArchive(const std::string& path, int flags) : archive(nullptr) {
-	SourceState* state = CreateState(path);
+MappedZipArchive::MappedZipArchive(
+	const std::string& path, int flags, std::string& error) : archive(nullptr) {
+	SourceState* state = CreateState(path, error);
+	if (!state) return;
+
 	zip_source_t* source = zip_source_function_create(SourceCallback, state, &state->error);
 	if (!source) {
-		const std::string message = zip_error_strerror(&state->error);
+		error = std::string("Failed to create mapped ZIP source: ") +
+			zip_error_strerror(&state->error);
 		Cleanup(state);
-		throw libecap::TextException(
-			std::string("Failed to create mapped ZIP source: ") + message);
+		return;
 	}
 
-	zip_error_t error;
-	zip_error_init(&error);
-	archive = zip_open_from_source(source, flags, &error);
+	zip_error_t zip_error;
+	zip_error_init(&zip_error);
+	archive = zip_open_from_source(source, flags, &zip_error);
 	if (!archive) {
-		const std::string message = zip_error_strerror(&error);
-		zip_error_fini(&error);
+		error = std::string("Failed to open mapped ZIP archive: ") +
+			zip_error_strerror(&zip_error);
+		zip_error_fini(&zip_error);
 		zip_source_free(source);
-		throw libecap::TextException(
-			std::string("Failed to open mapped ZIP archive: ") + message);
+		return;
 	}
-	zip_error_fini(&error);
+	zip_error_fini(&zip_error);
 }
-
 //------------------------------------------------------------------------------
 MappedZipArchive::~MappedZipArchive() {
 	if (archive) zip_discard(archive);
@@ -449,12 +454,21 @@ zip_t* MappedZipArchive::Get() const
 }
 
 //------------------------------------------------------------------------------
-void MappedZipArchive::Close()
+bool MappedZipArchive::Close(std::string& error)
 {
-	if (!archive) return;
+	if (!archive) return true;
 
-	if (zip_close(archive) == -1)
-		throw libecap::TextException(zip_strerror(archive));
+	if (zip_close(archive) == -1) {
+		error = zip_strerror(archive);
+		return false;
+	}
 
 	archive = nullptr;
+	return true;
+}
+
+//------------------------------------------------------------------------------
+bool MappedZipArchive::IsValid() const
+{
+	return archive != nullptr;
 }

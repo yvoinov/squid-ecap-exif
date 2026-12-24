@@ -1,6 +1,7 @@
 #ifndef EXIF_ADAPTER_MAPPED_TAGLIB_STREAM_HPP
 #define EXIF_ADAPTER_MAPPED_TAGLIB_STREAM_HPP
 
+#include <cstddef>
 #include <string>
 
 #include <taglib/tiostream.h>
@@ -23,17 +24,19 @@ public:
 	bool isOpen() const override;
 	void seek(long offset, Position position = Beginning) override;
 	void clear() override;
-	void Flush();
+	bool Flush();
 	long tell() const override;
 	long length() override;
 	void truncate(long length) override;
+	bool HasError(std::string& error) const;
 
 private:
-	void Map();
+	bool Map();
 	void Unmap();
-	void Resize(std::size_t new_size);
-	void Insert(const char* data, std::size_t data_size,
+	bool Resize(std::size_t new_size);
+	bool Insert(const char* data, std::size_t data_size,
 		std::size_t start, std::size_t replace);
+	void SetError(const std::string& message) const;
 
 	std::string path;
 	int fd;
@@ -41,6 +44,7 @@ private:
 	void* mapping;
 	std::size_t size;
 	std::size_t position;
+	mutable std::string error;
 };
 
 }

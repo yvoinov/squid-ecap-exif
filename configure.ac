@@ -6,14 +6,14 @@
 # Process this file with autoconf to produce a configure script.
 
 m4_define([VERSION_MAJOR],[2])
-m4_define([VERSION_MINOR],[1])
+m4_define([VERSION_MINOR],[2])
 m4_define([VERSION_MICRO],[0])
 AC_INIT(squid-ecap-exif, m4_defn([VERSION_MAJOR]).m4_defn([VERSION_MINOR]).m4_defn([VERSION_MICRO]), [], squid-ecap-exif)
 
 AC_DEFINE([ECAP_SERVICE_NAME], ["ecap://www.thecacheworks.com/ecap-exif-filter"], [service name])
 
 LIBADAPTER_CURRENT=5
-LIBADAPTER_REVISION=8
+LIBADAPTER_REVISION=9
 LIBADAPTER_AGE=0
 
 # 0.5.3 had 5:3:0
@@ -22,6 +22,7 @@ LIBADAPTER_AGE=0
 # 0.5.6 had 5:6:0
 # 0.5.7 had 5:7:0
 # 0.5.8 had 5:8:0
+# 0.5.9 had 5:9:0
 
 #   Current  -- the number of the binary API that we're implementing
 #   Revision -- which iteration of the implementation of the binary

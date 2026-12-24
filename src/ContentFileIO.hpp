@@ -19,13 +19,15 @@ public:
 	void Shift(libecap::size_type bytes) override;
 	void ResetOffset() override;
 	libecap::Area Read(libecap::size_type offset, libecap::size_type size) override;
-	void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter) override;
+	FilterResult ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter,
+		std::string& error) override;
 	std::uint64_t GetLength() const override;
+	bool HasError(std::string& error) const override;
 
 private:
 	ContentFileIO(int fd, const std::string& filename);
 
-	void OpenFile();
+	bool OpenFile(std::string& error);
 	void CloseFile();
 	void RemoveFile();
 
@@ -40,6 +42,7 @@ private:
 	char* mapped_start;
 	libecap::shared_ptr<libecap::AreaDetails> current_mapping;
 	std::string filename;
+	std::string read_error;
 };
 
 }

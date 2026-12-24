@@ -2,6 +2,7 @@
 #define EXIF_ADAPTER_CONTENT_IO_HPP
 
 #include <cstdint>
+#include <string>
 
 #include <libecap/common/area.h>
 
@@ -11,6 +12,12 @@ namespace ExifAdapter {
 
 class ContentIO {
 public:
+	enum class FilterResult {
+		Success,
+		FilterFailed,
+		Failed
+	};
+
 	virtual ~ContentIO() {};
 
 	virtual libecap::size_type Write(const libecap::Area& data) = 0;
@@ -21,10 +28,11 @@ public:
 
 	virtual libecap::Area Read(libecap::size_type offset, libecap::size_type size) = 0;
 
-	// throws if failed to apply filter
-	virtual void ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter) = 0;
+	virtual FilterResult ApplyFilter(
+		const libecap::shared_ptr<MetadataFilter>& filter, std::string& error) = 0;
 
 	virtual std::uint64_t GetLength() const = 0;
+	virtual bool HasError(std::string&) const { return false; }
 
 	// Returns whether the input content was parsed completely
 	virtual bool IsComplete() const { return true; }

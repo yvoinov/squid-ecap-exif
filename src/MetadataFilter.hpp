@@ -1,7 +1,7 @@
 #ifndef EXIF_ADAPTER_METADATA_FILTER_HPP
 #define EXIF_ADAPTER_METADATA_FILTER_HPP
 
-#include <stdexcept>
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -13,28 +13,14 @@ namespace ExifAdapter {
 
 class MetadataFilter {
 public:
-	class Exception : public std::exception {
-	public:
-		Exception(const std::string& msg) : msg(msg) {}
-		virtual ~Exception() throw() {};
-
-		const char* what() const throw()
-		{
-			return msg.c_str();
-		}
-
-	private:
-		std::string msg;
-	};
 
 	virtual ~MetadataFilter() {};
 
-	// throws Exception
-	virtual void ProcessFile(const std::string& path) = 0;
+	virtual bool ProcessFile(const std::string& path, std::string& error) = 0;
 
 	// can realloc buffer
-	// throws Exception
-	virtual void ProcessMemory(std::uint8_t** buffer, libecap::size_type* size) = 0;
+	virtual bool ProcessMemory(std::uint8_t** buffer, libecap::size_type* size,
+		std::string& error) = 0;
 
 	virtual bool IsMimeTypeSupported(const std::string& mime_type) const;
 
@@ -47,16 +33,17 @@ public:
 	virtual bool SupportsInMemoryProcessing() const = 0;
 
 	// Factory-managed filters are shared; serialize calls into each filter instance.
-	void ProcessFileThreadSafe(const std::string& path)
+	bool ProcessFileThreadSafe(const std::string& path, std::string& error)
 	{
 		std::lock_guard<std::mutex> lock(process_mutex);
-		ProcessFile(path);
+		return ProcessFile(path, error);
 	}
 
-	void ProcessMemoryThreadSafe(std::uint8_t** buffer, libecap::size_type* size)
+	bool ProcessMemoryThreadSafe(std::uint8_t** buffer,
+		libecap::size_type* size, std::string& error)
 	{
 		std::lock_guard<std::mutex> lock(process_mutex);
-		ProcessMemory(buffer, size);
+		return ProcessMemory(buffer, size, error);
 	}
 
 	bool CanProcessFileThreadSafe(const std::string& path) const

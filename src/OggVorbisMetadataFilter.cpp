@@ -3,6 +3,7 @@
 #include "MappedTagLibStream.hpp"
 
 #include <taglib/vorbisfile.h>
+#include <exception>
 
 #include "Log.hpp"
 
@@ -17,44 +18,59 @@ OggVorbisMetadataFilter::OggVorbisMetadataFilter() {
 OggVorbisMetadataFilter::~OggVorbisMetadataFilter() {}
 
 //------------------------------------------------------------------------------
-void OggVorbisMetadataFilter::ProcessFile(const std::string& path)
+bool OggVorbisMetadataFilter::ProcessFile(const std::string& path, std::string& error)
 {
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "applying filter to ogg file";
 
-	if (!CanProcess(path))
-		throw MetadataFilter::Exception("Not a OGG file");
+	if (!CanProcess(path)) {
+		error = "Not a OGG file";
+		return false;
+	}
 
 	try {
 		MappedTagLibStream stream(path, false);
+		if (!stream.isOpen() || stream.HasError(error)) return false;
 		{
 			TagLib::Ogg::Vorbis::File file(&stream);
-			if (!file.isValid())
-				throw MetadataFilter::Exception("Failed to read file");
+			if (!file.isValid()) {
+				error = "Failed to read file";
+				return false;
+			}
 
 			TagLib::Ogg::XiphComment* tag = file.tag();
-			if (!tag)
-				throw MetadataFilter::Exception("Failed to read tag");
+			if (!tag) {
+				error = "Failed to read tag";
+				return false;
+			}
 
 			tag->removeAllFields();
 
-			if (!file.save())
-				throw MetadataFilter::Exception("Failed to save file");
+			if (!file.save()) {
+				error = "Failed to save file";
+				return false;
+			}
 		}
-		stream.Flush();
-	} catch (const MetadataFilter::Exception&) {
-		throw;
-	} catch (const std::exception& error) {
-		throw MetadataFilter::Exception(error.what());
+		if (stream.HasError(error) || !stream.Flush()) {
+			if (error.empty()) stream.HasError(error);
+			return false;
+		}
+	} catch (const std::exception& exception) {
+		error = exception.what();
+		return false;
+	} catch (...) {
+		error = "unknown TagLib error while processing OGG file";
+		return false;
 	}
+
+	return true;
 }
 
 //------------------------------------------------------------------------------
-void OggVorbisMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
+bool OggVorbisMetadataFilter::ProcessMemory(std::uint8_t**, libecap::size_type*, std::string& error)
 {
-	static_cast<void>(buffer);
-	static_cast<void>(size);
-	throw MetadataFilter::Exception("filter can't process in memory");
+	error = "filter cannot process in memory";
+	return false;
 }
 
 //------------------------------------------------------------------------------
@@ -62,11 +78,13 @@ bool OggVorbisMetadataFilter::CanProcess(const std::string& path) const
 {
 	try {
 		MappedTagLibStream stream(path, true);
+		if (!stream.isOpen()) return false;
 		TagLib::Ogg::Vorbis::File file(&stream, false);
 		if (!file.isValid()) return false;
 
 		const TagLib::Ogg::XiphComment* tag = file.tag();
-		return tag && !tag->isEmpty();
+		std::string error;
+		return !stream.HasError(error) && tag && !tag->isEmpty();
 	} catch (const std::exception&) {
 		return false;
 	}

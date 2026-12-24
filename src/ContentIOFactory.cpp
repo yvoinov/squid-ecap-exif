@@ -33,22 +33,28 @@ static libecap::shared_ptr<ContentIO> GetContentIO(
 	std::uint64_t content_length,
 	libecap::size_type expected_size)
 {
-	libecap::shared_ptr<ContentIO> content_io;
+	try {
+		libecap::shared_ptr<ContentIO> content_io;
 
-	if (get_media_type(content_type) == "multipart/form-data")
-		content_io.reset(new MultipartContentIO(content_type, content_length,
-			store_in_memory && content_length != 0));
-	else
-		if (store_in_memory) {
+		if (get_media_type(content_type) == "multipart/form-data") {
+			libecap::shared_ptr<MultipartContentIO> multipart(
+				new MultipartContentIO(content_type, content_length,
+					store_in_memory && content_length != 0));
+			if (multipart->IsValid()) content_io = multipart;
+		} else if (store_in_memory) {
 			Log(libecap::flXaction | libecap::ilDebug) << "store in memory";
 			content_io.reset(new ContentMemoryIO(expected_size));
-		}
-		else {
+		} else {
 			Log(libecap::flXaction | libecap::ilDebug) << "store on disk";
 			content_io = ContentFileIO::FromTemporaryFile();
 		}
 
-	return content_io;
+		return content_io;
+	} catch (...) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to create content storage; bypassing adaptation";
+		return libecap::shared_ptr<ContentIO>();
+	}
 }
 
 //------------------------------------------------------------------------------

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fcntl.h>
 #include <algorithm>
 #include <limits>
@@ -25,30 +26,35 @@ namespace {
 
 class MappedAreaDetails : public libecap::AreaDetails {
 public:
-	MappedAreaDetails(int fd, off_t offset, std::size_t size)
+	MappedAreaDetails(int fd, off_t offset, std::size_t size, std::string& error)
 		: mapping(MAP_FAILED), start(0), length(0) {
 		const long page_size = ::sysconf(_SC_PAGESIZE);
-		if (page_size <= 0)
-			throw libecap::TextException("Failed to determine memory page size");
+		if (page_size <= 0) {
+			error = "Failed to determine memory page size";
+			return;
+		}
 
 		const off_t aligned_offset = offset - offset % page_size;
 		const std::size_t delta = static_cast<std::size_t>(offset - aligned_offset);
-		if (size > std::numeric_limits<std::size_t>::max() - delta)
-			throw libecap::TextException("Memory mapping size overflow");
+		if (size > std::numeric_limits<std::size_t>::max() - delta) {
+			error = "Memory mapping size overflow";
+			return;
+		}
 
 		length = delta + size;
 		mapping = ::mmap(0, length, PROT_READ, MAP_PRIVATE, fd, aligned_offset);
-		if (mapping == MAP_FAILED)
-			throw libecap::TextException(
-				std::string("Failed to map content file: ") + std::strerror(errno));
+		if (mapping == MAP_FAILED) {
+			error = std::string("Failed to map content file: ") + std::strerror(errno);
+			return;
+		}
 		start = static_cast<char*>(mapping) + delta;
 	}
 
 	~MappedAreaDetails() override {
-		if (mapping != MAP_FAILED)
-			::munmap(mapping, length);
+		if (mapping != MAP_FAILED) ::munmap(mapping, length);
 	}
 
+	bool IsValid() const { return mapping != MAP_FAILED; }
 	char* GetAreaStart() const { return start; }
 
 private:
@@ -57,57 +63,62 @@ private:
 	std::size_t length;
 };
 
-void CopyFile(int source_fd, int destination_fd)
+bool CopyFile(int source_fd, int destination_fd, std::string& error)
 {
 	struct stat statbuf;
-	if (::fstat(source_fd, &statbuf) == -1)
-		throw libecap::TextException(
-			std::string("Failed to get transaction input size: ") +
-			std::strerror(errno));
+	if (::fstat(source_fd, &statbuf) == -1) {
+		error = std::string("Failed to get transaction input size: ") +
+			std::strerror(errno);
+		return false;
+	}
 	if (statbuf.st_size < 0 ||
 		static_cast<std::uintmax_t>(statbuf.st_size) >
-			static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max()))
-		throw libecap::TextException("Invalid transaction input size");
-	if (statbuf.st_size == 0)
-		return;
+			static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max())) {
+		error = "Invalid transaction input size";
+		return false;
+	}
+	if (statbuf.st_size == 0) return true;
 
-	if (::ftruncate(destination_fd, statbuf.st_size) == -1)
-		throw libecap::TextException(
-			std::string("Failed to size transaction file: ") +
-			std::strerror(errno));
-
-	void* source_mapping = ::mmap(0, static_cast<std::size_t>(statbuf.st_size),
-		PROT_READ, MAP_PRIVATE, source_fd, 0);
-	if (source_mapping == MAP_FAILED)
-		throw libecap::TextException(
-			std::string("Failed to map transaction input: ") +
-			std::strerror(errno));
-
-	void* destination_mapping = ::mmap(0, static_cast<std::size_t>(statbuf.st_size),
-		PROT_WRITE, MAP_SHARED, destination_fd, 0);
-	if (destination_mapping == MAP_FAILED) {
-		const int error = errno;
-		::munmap(source_mapping, static_cast<std::size_t>(statbuf.st_size));
-		throw libecap::TextException(
-			std::string("Failed to map transaction file: ") +
-			std::strerror(error));
+	if (::ftruncate(destination_fd, statbuf.st_size) == -1) {
+		error = std::string("Failed to size transaction file: ") +
+			std::strerror(errno);
+		return false;
 	}
 
 	const std::size_t size = static_cast<std::size_t>(statbuf.st_size);
+	void* source_mapping = ::mmap(0, size, PROT_READ, MAP_PRIVATE, source_fd, 0);
+	if (source_mapping == MAP_FAILED) {
+		error = std::string("Failed to map transaction input: ") +
+			std::strerror(errno);
+		return false;
+	}
+
+	void* destination_mapping = ::mmap(0, size, PROT_WRITE, MAP_SHARED, destination_fd, 0);
+	if (destination_mapping == MAP_FAILED) {
+		const int system_error = errno;
+		::munmap(source_mapping, size);
+		error = std::string("Failed to map transaction file: ") +
+			std::strerror(system_error);
+		return false;
+	}
+
 	std::memcpy(destination_mapping, source_mapping, size);
 	const int sync_result = ::msync(destination_mapping, size, MS_SYNC);
 	const int sync_error = errno;
 	const int destination_unmap_result = ::munmap(destination_mapping, size);
 	const int destination_unmap_error = errno;
 	::munmap(source_mapping, size);
-	if (sync_result == -1)
-		throw libecap::TextException(
-			std::string("Failed to sync transaction file: ") +
-			std::strerror(sync_error));
-	if (destination_unmap_result == -1)
-		throw libecap::TextException(
-			std::string("Failed to unmap transaction file: ") +
-			std::strerror(destination_unmap_error));
+	if (sync_result == -1) {
+		error = std::string("Failed to sync transaction file: ") +
+			std::strerror(sync_error);
+		return false;
+	}
+	if (destination_unmap_result == -1) {
+		error = std::string("Failed to unmap transaction file: ") +
+			std::strerror(destination_unmap_error);
+		return false;
+	}
+	return true;
 }
 
 std::string TransactionPath(const std::string& path)
@@ -126,29 +137,28 @@ libecap::shared_ptr<ContentFileIO> ContentFileIO::FromTemporaryFile()
 	const std::string tmp_filename_format =
 		Config::GetConfig()->GetTemporaryFilenameFormat();
 
-	if (tmp_filename_format.empty())
-		throw libecap::TextException("EXIF-eCAP: empty temporary filename format");
+	if (tmp_filename_format.empty()) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "EXIF-eCAP: empty temporary filename format";
+		return libecap::shared_ptr<ContentFileIO>();
+	}
 
 	std::string filename = tmp_filename_format;
-
 	const int fd = ::mkstemp(&filename[0]);
 	if (fd == -1) {
-		const int error = errno;
-		const std::string msg =
-			"failed to create temporary file with format " +
-			tmp_filename_format + ": " + std::strerror(error);
-
-		Log(libecap::flXaction | libecap::ilNormal) << msg;
-		throw libecap::TextException(msg);
+		const int system_error = errno;
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to create temporary file with format " << tmp_filename_format
+			<< ": " << std::strerror(system_error);
+		return libecap::shared_ptr<ContentFileIO>();
 	}
 
 	try {
-		return libecap::shared_ptr<ContentFileIO>(
-			new ContentFileIO(fd, filename));
+		return libecap::shared_ptr<ContentFileIO>(new ContentFileIO(fd, filename));
 	} catch (...) {
 		::close(fd);
 		std::remove(filename.c_str());
-		throw;
+		return libecap::shared_ptr<ContentFileIO>();
 	}
 }
 
@@ -167,43 +177,32 @@ ContentFileIO::~ContentFileIO() {
 //------------------------------------------------------------------------------
 libecap::size_type ContentFileIO::Write(const libecap::Area& data)
 {
-	if (fd == -1)
-		OpenFile();
+	if (fd == -1) {
+		std::string error;
+		if (!OpenFile(error)) {
+			Log(libecap::flXaction | libecap::ilNormal) << error;
+			return 0;
+		}
+	}
 
 	libecap::size_type total_written = 0;
-
 	while (total_written < data.size) {
-		const ssize_t written = ::write(
-			fd,
-			data.start + total_written,
+		const ssize_t written = ::write(fd, data.start + total_written,
 			data.size - total_written);
-
 		if (written == -1) {
-			if (errno == EINTR)
-				continue;
-
-			const int error = errno;
-			const std::string msg =
-				"Failed to write to file " + filename +
-				": " + std::strerror(error);
-
-			Log(libecap::flXaction | libecap::ilNormal) << msg;
-			throw libecap::TextException(msg);
+			if (errno == EINTR) continue;
+			Log(libecap::flXaction | libecap::ilNormal)
+				<< "Failed to write to file " << filename << ": " << std::strerror(errno);
+			return total_written;
 		}
-
 		if (written == 0) {
-			const std::string msg =
-				"Failed to write to file " + filename +
-				": zero-length write";
-
-			Log(libecap::flXaction | libecap::ilNormal) << msg;
-			throw libecap::TextException(msg);
+			Log(libecap::flXaction | libecap::ilNormal)
+				<< "Failed to write to file " << filename << ": zero-length write";
+			return total_written;
 		}
-
 		total_written += static_cast<libecap::size_type>(written);
 		file_size += static_cast<std::uint64_t>(written);
 	}
-
 	return total_written;
 }
 
@@ -266,9 +265,23 @@ libecap::Area ContentFileIO::Read(libecap::size_type offset, libecap::size_type 
 		const std::size_t actual_mapping_size =
 			std::min(mapping_size, available_size);
 		window_size = std::min(actual_mapping_size, Constants::max_window_size);
-		libecap::shared_ptr<MappedAreaDetails> details(
-			new MappedAreaDetails(fd, static_cast<off_t>(position),
-				actual_mapping_size));
+		std::string error;
+		libecap::shared_ptr<MappedAreaDetails> details;
+		try {
+			details.reset(new MappedAreaDetails(fd, static_cast<off_t>(position),
+				actual_mapping_size, error));
+		} catch (const std::exception& exception) {
+			read_error = exception.what();
+			return libecap::Area();
+		} catch (...) {
+			read_error = "unknown error while mapping content file";
+			return libecap::Area();
+		}
+		if (!details->IsValid()) {
+			read_error = error;
+			Log(libecap::flXaction | libecap::ilNormal) << error;
+			return libecap::Area();
+		}
 
 		current_mapping = details;
 		mapped_offset = position;
@@ -284,15 +297,16 @@ libecap::Area ContentFileIO::Read(libecap::size_type offset, libecap::size_type 
 }
 
 //------------------------------------------------------------------------------
-void ContentFileIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filter)
+ContentIO::FilterResult ContentFileIO::ApplyFilter(
+	const libecap::shared_ptr<MetadataFilter>& filter, std::string& error)
 {
 	if (!filter)
-		return;
+		return FilterResult::Success;
 
 	if (!filter->CanProcessFileThreadSafe(filename)) {
 		Log(libecap::flXaction | libecap::ilDebug)
 			<< "content does not match the selected metadata filter; bypassing filter";
-		return;
+		return FilterResult::Success;
 	}
 
 	CloseFile();
@@ -300,58 +314,104 @@ void ContentFileIO::ApplyFilter(const libecap::shared_ptr<MetadataFilter>& filte
 	std::string temporary_path = TransactionPath(filename);
 	int source = ::open(filename.c_str(), O_RDONLY);
 	if (source == -1) {
-		const int error = errno;
-		OpenFile();
-		throw libecap::TextException(
-			std::string("Failed to open transaction input: ") +
-			std::strerror(error));
+		const int system_error = errno;
+		error = std::string("Failed to open transaction input: ") +
+			std::strerror(system_error);
+		std::string reopen_error;
+		if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+		return FilterResult::Failed;
 	}
 
 	int destination = ::mkstemp(&temporary_path[0]);
 	if (destination == -1) {
-		const int error = errno;
+		const int system_error = errno;
 		::close(source);
-		OpenFile();
-		throw libecap::TextException(
-			std::string("Failed to create transaction file: ") +
-			std::strerror(error));
+		error = std::string("Failed to create transaction file: ") +
+			std::strerror(system_error);
+		std::string reopen_error;
+		if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+		return FilterResult::Failed;
 	}
 
 	try {
-		CopyFile(source, destination);
+		if (!CopyFile(source, destination, error)) {
+			::close(source);
+			source = -1;
+			::close(destination);
+			destination = -1;
+			::unlink(temporary_path.c_str());
+			std::string reopen_error;
+			if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+			return FilterResult::Failed;
+		}
 		const int source_close_result = ::close(source);
 		const int source_close_error = errno;
 		source = -1;
-		if (source_close_result == -1)
-			throw libecap::TextException(
-				std::string("Failed to close transaction input: ") +
-				std::strerror(source_close_error));
+		if (source_close_result == -1) {
+			error = std::string("Failed to close transaction input: ") +
+				std::strerror(source_close_error);
+			::close(destination);
+			destination = -1;
+			::unlink(temporary_path.c_str());
+			std::string reopen_error;
+			if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+			return FilterResult::Failed;
+		}
 
 		const int destination_close_result = ::close(destination);
 		const int destination_close_error = errno;
 		destination = -1;
-		if (destination_close_result == -1)
-			throw libecap::TextException(
-				std::string("Failed to close transaction file: ") +
-				std::strerror(destination_close_error));
+		if (destination_close_result == -1) {
+			error = std::string("Failed to close transaction file: ") +
+				std::strerror(destination_close_error);
+			::unlink(temporary_path.c_str());
+			std::string reopen_error;
+			if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+			return FilterResult::Failed;
+		}
 
-		filter->ProcessFileThreadSafe(temporary_path);
+		if (!filter->ProcessFileThreadSafe(temporary_path, error)) {
+			::unlink(temporary_path.c_str());
+			std::string reopen_error;
+			if (!OpenFile(reopen_error)) {
+				error += "; " + reopen_error;
+				return FilterResult::Failed;
+			}
+			return FilterResult::FilterFailed;
+		}
 
-		if (::rename(temporary_path.c_str(), filename.c_str()) == -1)
-			throw libecap::TextException(
-				std::string("Failed to commit metadata transaction: ") +
-				std::strerror(errno));
+		if (::rename(temporary_path.c_str(), filename.c_str()) == -1) {
+			error = std::string("Failed to commit metadata transaction: ") +
+				std::strerror(errno);
+			::unlink(temporary_path.c_str());
+			std::string reopen_error;
+			if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+			return FilterResult::Failed;
+		}
+	} catch (const std::exception& exception) {
+		if (source != -1)
+			::close(source);
+		if (destination != -1)
+			::close(destination);
+		::unlink(temporary_path.c_str());
+		error = exception.what();
+		std::string reopen_error;
+		if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+		return FilterResult::Failed;
 	} catch (...) {
 		if (source != -1)
 			::close(source);
 		if (destination != -1)
 			::close(destination);
 		::unlink(temporary_path.c_str());
-		OpenFile();
-		throw;
+		error = "unknown error while applying file metadata filter";
+		std::string reopen_error;
+		if (!OpenFile(reopen_error)) error += "; " + reopen_error;
+		return FilterResult::Failed;
 	}
 
-	OpenFile();
+	if (!OpenFile(error)) return FilterResult::Failed;
+	return FilterResult::Success;
 }
 
 //------------------------------------------------------------------------------
@@ -361,32 +421,29 @@ std::uint64_t ContentFileIO::GetLength() const
 }
 
 //------------------------------------------------------------------------------
-void ContentFileIO::OpenFile()
+bool ContentFileIO::OpenFile(std::string& error)
 {
 	fd = ::open(filename.c_str(), O_RDONLY);
 	if (fd == -1) {
-		const int error = errno;
-		const std::string msg =
-			"Failed to open file " + filename +
-			": " + std::strerror(error);
-
-		Log(libecap::flXaction | libecap::ilNormal) << msg;
-		throw libecap::TextException(msg);
+		error = std::string("Failed to open file ") + filename +
+			": " + std::strerror(errno);
+		return false;
 	}
 
 	struct stat statbuf;
 	if (::fstat(fd, &statbuf) == -1) {
-		const int error = errno;
+		const int system_error = errno;
 		::close(fd);
 		fd = -1;
-		throw libecap::TextException(
-			std::string("Failed to get file size of ") + filename +
-			": " + std::strerror(error));
+		error = std::string("Failed to get file size of ") + filename +
+			": " + std::strerror(system_error);
+		return false;
 	}
 	if (statbuf.st_size < 0) {
 		::close(fd);
 		fd = -1;
-		throw libecap::TextException("Invalid content file size");
+		error = "Invalid content file size";
+		return false;
 	}
 
 	file_size = static_cast<std::uint64_t>(statbuf.st_size);
@@ -396,6 +453,16 @@ void ContentFileIO::OpenFile()
 	mapped_size = 0;
 	has_last_read = false;
 	window_size = Constants::initial_window_size;
+	read_error.clear();
+	return true;
+}
+
+//------------------------------------------------------------------------------
+bool ContentFileIO::HasError(std::string& error) const
+{
+	if (read_error.empty()) return false;
+	error = read_error;
+	return true;
 }
 
 //------------------------------------------------------------------------------

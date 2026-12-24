@@ -9,11 +9,12 @@ namespace ExifAdapter {
 
 class MappedZipArchive {
 public:
-	MappedZipArchive(const std::string& path, int flags);
+	MappedZipArchive(const std::string& path, int flags, std::string& error);
 	~MappedZipArchive();
 
 	zip_t* Get() const;
-	void Close();
+	bool Close(std::string& error);
+	bool IsValid() const;
 
 private:
 	MappedZipArchive(const MappedZipArchive&) = delete;

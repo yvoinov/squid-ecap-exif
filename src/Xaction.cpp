@@ -116,9 +116,8 @@ void Xaction::process()
 	std::uint64_t length = 0;
 
 	try {
-		content->ApplyFilter(filter);
-	} catch (const MetadataFilter::Exception& e) {
-		error = e.what();
+		const ContentIO::FilterResult result = content->ApplyFilter(filter, error);
+		failed = result != ContentIO::FilterResult::Success;
 	} catch (const std::exception& e) {
 		failed = true;
 		error = e.what();
@@ -190,26 +189,28 @@ void Xaction::start()
 
 	Must(hostx);
 
-	const std::string content_type = getContentType();
+	bool should_process = false;
+	try {
+		const std::string content_type = getContentType();
+		filter = MetadataFilterFactory::CreateFilter(content_type);
 
-	filter = MetadataFilterFactory::CreateFilter(content_type);
+		if (!filter)
+			Log(libecap::flXaction | libecap::ilDebug)
+				<< "can't create filter for type " << content_type;
 
-	if (!filter)
-		Log(libecap::flXaction | libecap::ilDebug)
-			<< "can't create filter for type " << content_type;
-
-	if (!shouldProcess(content_type)) {
-		libecap::host::Xaction* x = hostx;
-		hostx = nullptr;
-
-		x->useVirgin();
-		return;
+		should_process = shouldProcess(content_type) &&
+			createAdaptedContentIo(content_type);
+	} catch (const std::exception& exception) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to initialize content adaptation: " << exception.what();
+	} catch (...) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to initialize content adaptation";
 	}
 
-	if (!createAdaptedContentIo(content_type)) {
+	if (!should_process) {
 		libecap::host::Xaction* x = hostx;
 		hostx = nullptr;
-
 		x->useVirgin();
 		return;
 	}
@@ -360,8 +361,17 @@ libecap::Area Xaction::abContent(libecap::size_type offset, libecap::size_type s
 		<< " size: " << size;
 
 	const libecap::size_type corrected_size = std::min(size, Constants::max_ab_content_size);
-
-	return content->Read(offset, corrected_size);
+	libecap::Area area = content->Read(offset, corrected_size);
+	std::string error;
+	if (content->HasError(error)) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to read adapted content: " << error;
+		libecap::host::Xaction* x = hostx;
+		hostx = nullptr;
+		x->adaptationAborted();
+		return libecap::Area();
+	}
+	return area;
 }
 
 //------------------------------------------------------------------------------
@@ -416,7 +426,26 @@ void Xaction::noteVbContentAvailable()
 
 	const libecap::Area vb = hostx->vbContent(0, libecap::nsize);
 
-	const libecap::size_type written = content->Write(vb);
+	libecap::size_type written = 0;
+	try {
+		written = content->Write(vb);
+	} catch (const std::exception& exception) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to store request content: " << exception.what();
+	} catch (...) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to store request content";
+	}
+
+	if (written != vb.size) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to store request content; aborting adaptation";
+		libecap::host::Xaction* x = hostx;
+		hostx = nullptr;
+		receivingVb = OpState::opComplete;
+		x->adaptationAborted();
+		return;
+	}
 
 	vb_offset += written;
 	hostx->vbContentShift(written);
@@ -489,7 +518,11 @@ bool Xaction::createAdaptedContentIo(const std::string& content_type)
 			content_type, length, can_be_stored_in_memory);
 	} else content = ContentIOFactory::CreateContentIO(content_type);
 
-	Must(content);
+	if (!content) {
+		Log(libecap::flXaction | libecap::ilNormal)
+			<< "failed to create content storage; bypassing adaptation";
+		return false;
+	}
 	return true;
 }
 

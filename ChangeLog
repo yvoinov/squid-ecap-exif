@@ -70,3 +70,20 @@
 * IMPROVEMENT: Reduced redundant shared_ptr reference-count operations through move semantics.
 * IMPROVEMENT: Replaced unnecessary string copies with move operations and allocation-free comparisons.
 * IMPROVEMENT: Reduced redundant file mapping operations by reusing adaptive mmap window and caching file size.
+
+12-24-2026
+==========
+* IMPROVEMENT: Replaced exception-based error propagation in metadata filters and content processing with an explicit status-based interface.
+* IMPROVEMENT: Updated all metadata filters, RuntimeMetadataFilter, and thread-safe filter wrappers to propagate processing status
+               and diagnostic information consistently.
+* IMPROVEMENT: Removed the adapter's custom MetadataFilter::Exception mechanism and eliminated exceptions as a means of reporting internal processing failures.
+* FIX: Changed memory-backed content processing to abort adaptation on metadata filtering failure instead of continuing with potentially modified content.
+* FIX: Preserved transactional file processing: metadata filters operate on temporary copies, and original content is replaced only after successful processing.
+* FIX: Changed multipart error handling so metadata filtering failures affect only the corresponding part, while subsequent parts continue to be processed.
+* FIX: Ensured multipart infrastructure errors abort the entire adaptation instead of being treated as recoverable part-level failures.
+* IMPROVEMENT: Reworked error reporting in file-backed and memory-backed content I/O, mapped memory areas, and temporary file handling.
+* IMPROVEMENT: Reworked MappedTagLibStream error reporting to use internal stream state instead of exceptions.
+* IMPROVEMENT: Updated MappedZipArchive error handling and ZIP callback boundaries.
+* IMPROVEMENT: Updated configuration parsing, service initialization, and worker pool startup to use explicit failure reporting.
+* FIX: Ensured unexpected exceptions from third-party libraries and worker processing are contained at worker boundaries, logged,
+       and reported to the eCAP host through adaptationAborted(), without terminating worker threads.

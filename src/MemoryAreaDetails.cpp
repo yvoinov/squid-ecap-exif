@@ -2,7 +2,6 @@
 
 #include <cstdlib>
 
-#include <libecap/common/errors.h>
 
 using namespace ExifAdapter;
 
@@ -10,8 +9,6 @@ using namespace ExifAdapter;
 MemoryAreaDetails::MemoryAreaDetails(libecap::size_type size) : start(nullptr) {
 	if (size) {
 		start = static_cast<std::uint8_t*>(std::malloc(size));
-		if (!start)
-			throw libecap::TextException("Failed to allocate memory");
 	}
 }
 

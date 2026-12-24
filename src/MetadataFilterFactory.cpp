@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <mutex>
 #include <utility>
 
 #include "Config.hpp"
@@ -33,6 +34,11 @@ static std::string get_media_type(const std::string& value)
 
 class FilterRegistry {
 public:
+	FilterRegistry() : ready(false) {}
+
+	void SetReady() { ready = true; }
+	bool IsReady() const { return ready; }
+
 	void RegisterFilter(libecap::shared_ptr<ExifAdapter::MetadataFilter> filter)
 	{
 		filters.emplace_back(std::move(filter));
@@ -43,70 +49,75 @@ public:
 		return filters;
 	}
 
+	void Clear()
+	{
+		filters.clear();
+	}
+
 private:
 	ExifAdapter::MetadataFilterFactory::MetadataFilterList filters;
+	bool ready;
 };
 
 static FilterRegistry& GetFilterRegistry()
 {
 	static FilterRegistry registry;
+	static std::once_flag initialization;
 
-	static const bool initialized = []() {
-		const auto& configured_excluded_types =
-			ExifAdapter::Config::GetConfig()->GetExcludedTypes();
-		std::vector<std::string> excluded_types;
-		for (const auto& type : configured_excluded_types)
-			excluded_types.emplace_back(get_media_type(type));
+	std::call_once(initialization, [] {
+		try {
+			const auto& configured_excluded_types =
+				ExifAdapter::Config::GetConfig()->GetExcludedTypes();
+			std::vector<std::string> excluded_types;
+			for (const auto& type : configured_excluded_types)
+				excluded_types.emplace_back(get_media_type(type));
 
-		const auto register_filter = [&excluded_types](
-			libecap::shared_ptr<ExifAdapter::MetadataFilter> filter,
-			const char* name) {
-			if (filter->DisableMimeTypes(excluded_types) != 0) {
-				ExifAdapter::Log(libecap::flXaction | libecap::ilDebug)
-					<< "registered " << name;
-				registry.RegisterFilter(std::move(filter));
-			}
-		};
+			const auto register_filter = [&excluded_types](
+				libecap::shared_ptr<ExifAdapter::MetadataFilter> filter,
+				const char* name) {
+				if (filter->DisableMimeTypes(excluded_types) != 0) {
+					ExifAdapter::Log(libecap::flXaction | libecap::ilDebug)
+						<< "registered " << name;
+					registry.RegisterFilter(std::move(filter));
+				}
+			};
 
-		register_filter(
-			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
-				new ExifAdapter::ExivMetadataFilter()),
-			"ExifAdapter::ExivMetadataFilter");
+			register_filter(
+				libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+					new ExifAdapter::ExivMetadataFilter()),
+				"ExifAdapter::ExivMetadataFilter");
+			register_filter(
+				libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+					new ExifAdapter::Mp4MetadataFilter()),
+				"ExifAdapter::Mp4MetadataFilter");
+			register_filter(
+				libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+					new ExifAdapter::Mp3MetadataFilter()),
+				"ExifAdapter::Mp3MetadataFilter");
+			register_filter(
+				libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+					new ExifAdapter::OggVorbisMetadataFilter()),
+				"ExifAdapter::OggVorbisMetadataFilter");
+			register_filter(
+				libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+					new ExifAdapter::PdfMetadataFilter()),
+				"ExifAdapter::PdfMetadataFilter");
+			register_filter(
+				libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+					new ExifAdapter::OdfMetadataFilter()),
+				"ExifAdapter::OdfMetadataFilter");
+			register_filter(
+				libecap::shared_ptr<ExifAdapter::MetadataFilter>(
+					new ExifAdapter::OpenXmlMetadataFilter()),
+				"ExifAdapter::OpenXmlMetadataFilter");
+			registry.SetReady();
+		} catch (...) {
+			registry.Clear();
+			ExifAdapter::Log(libecap::flXaction | libecap::ilNormal)
+				<< "failed to initialize metadata filters; bypassing content";
+		}
+	});
 
-		register_filter(
-			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
-				new ExifAdapter::Mp4MetadataFilter()),
-			"ExifAdapter::Mp4MetadataFilter");
-
-		register_filter(
-			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
-				new ExifAdapter::Mp3MetadataFilter()),
-			"ExifAdapter::Mp3MetadataFilter");
-
-		register_filter(
-			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
-				new ExifAdapter::OggVorbisMetadataFilter()),
-			"ExifAdapter::OggVorbisMetadataFilter");
-
-		register_filter(
-			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
-				new ExifAdapter::PdfMetadataFilter()),
-			"ExifAdapter::PdfMetadataFilter");
-
-		register_filter(
-			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
-				new ExifAdapter::OdfMetadataFilter()),
-			"ExifAdapter::OdfMetadataFilter");
-
-		register_filter(
-			libecap::shared_ptr<ExifAdapter::MetadataFilter>(
-				new ExifAdapter::OpenXmlMetadataFilter()),
-			"ExifAdapter::OpenXmlMetadataFilter");
-
-		return true;
-	}();
-
-	static_cast<void>(initialized);
 	return registry;
 }
 
@@ -134,7 +145,7 @@ libecap::shared_ptr<MetadataFilter> MetadataFilterFactory::CreateFilter(const st
 		return libecap::shared_ptr<MetadataFilter>();
 
 	if (media_type == Constants::OCTET_STREAM_MIME_TYPE) {
-		if (IsMimeTypeExcluded(media_type))
+		if (!GetFilterRegistry().IsReady() || IsMimeTypeExcluded(media_type))
 			return libecap::shared_ptr<MetadataFilter>();
 
 		Log(libecap::flXaction | libecap::ilDebug)
@@ -165,9 +176,10 @@ bool MetadataFilterFactory::IsMimeTypeSupported(const std::string& mime_type)
 {
 	const std::string media_type = get_media_type(mime_type);
 
-	if (media_type == Constants::MULTIPART_FORM_DATA_MIME_TYPE ||
-		media_type == Constants::OCTET_STREAM_MIME_TYPE)
-		return !IsMimeTypeExcluded(media_type);
+	if (media_type == Constants::MULTIPART_FORM_DATA_MIME_TYPE)
+		return GetFilterRegistry().IsReady() && !IsMimeTypeExcluded(media_type);
+	if (media_type == Constants::OCTET_STREAM_MIME_TYPE)
+		return GetFilterRegistry().IsReady() && !IsMimeTypeExcluded(media_type);
 
 	const auto& filters = GetFilterRegistry().GetFilters();
 

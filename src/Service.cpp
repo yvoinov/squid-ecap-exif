@@ -1,10 +1,8 @@
 #include "Service.hpp"
 
-#include <iostream>
+#include <exception>
 #include <system_error>
 #include <utility>
-
-#include <libecap/common/errors.h>
 
 #include "autoconf.h"
 
@@ -57,19 +55,48 @@ void Service::configure(const libecap::Options &options)
 {
 	Log(libecap::flApplication | libecap::ilDebug) << "configure";
 
-	Config *config = Config::GetConfig();
-	options.visitEachOption(*config);
-	if (config->GetWorkerCount() != 0)
-		worker_count = config->GetWorkerCount();
+	try {
+		Config *config = Config::GetConfig();
+		Config candidate(*config);
+		options.visitEachOption(candidate);
+		if (!candidate.GetError().empty()) {
+			Log(libecap::flApplication | libecap::ilNormal) << candidate.GetError();
+			return;
+		}
+		config->Swap(candidate);
+		if (config->GetWorkerCount() != 0)
+			worker_count = config->GetWorkerCount();
+	} catch (const std::exception& exception) {
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: configuration failed: " << exception.what();
+	} catch (...) {
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: configuration failed";
+	}
 }
 
 void Service::reconfigure(const libecap::Options &options)
 {
 	Log(libecap::flApplication | libecap::ilDebug) << "reconfigure";
-	Config *config = Config::GetConfig();
-	options.visitEachOption(*config);
-	if (config->GetWorkerCount() != 0)
-		worker_count = config->GetWorkerCount();
+
+	try {
+		Config *config = Config::GetConfig();
+		Config candidate(*config);
+		options.visitEachOption(candidate);
+		if (!candidate.GetError().empty()) {
+			Log(libecap::flApplication | libecap::ilNormal) << candidate.GetError();
+			return;
+		}
+		config->Swap(candidate);
+		if (config->GetWorkerCount() != 0)
+			worker_count = config->GetWorkerCount();
+	} catch (const std::exception& exception) {
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: configuration failed: " << exception.what();
+	} catch (...) {
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: configuration failed";
+	}
 }
 
 void Service::start()
@@ -83,19 +110,16 @@ void Service::start()
 	try {
 		for (std::size_t i = 0; i < worker_count; ++i)
 			workers.emplace_back(&Service::worker, this);
-	} catch (const std::system_error &e) {
-		{
-			std::lock_guard<std::mutex> lock(work_mutex);
-			stopping = true;
-		}
-		work_condition.notify_all();
-
-		for (std::thread &thread : workers)
-			if (thread.joinable())
-				thread.join();
-		workers.clear();
-
-		throw libecap::TextException(std::string("EXIF-eCAP: unable to start worker thread: ") + e.what());
+	} catch (const std::system_error& exception) {
+		stop();
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: unable to start worker thread: " << exception.what();
+		return;
+	} catch (...) {
+		stop();
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: unable to start worker threads";
+		return;
 	}
 
 	Log(libecap::flApplication | libecap::ilDebug) << "started " << workers.size() << " worker threads";
@@ -171,9 +195,15 @@ bool Service::wantsUrl(const char *url) const
 
 Service::MadeXactionPointer Service::makeXaction(libecap::host::Xaction *hostx)
 {
-	libecap::shared_ptr<Xaction> x(new Xaction(this, hostx));
-	x->setSelf(x);
-	return x;
+	try {
+		libecap::shared_ptr<Xaction> x(new Xaction(this, hostx));
+		x->setSelf(x);
+		return x;
+	} catch (...) {
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: failed to create transaction";
+		return MadeXactionPointer();
+	}
 }
 
 bool Service::enqueue(libecap::shared_ptr<Xaction> x)
@@ -181,7 +211,11 @@ bool Service::enqueue(libecap::shared_ptr<Xaction> x)
 	{
 		std::lock_guard<std::mutex> lock(work_mutex);
 		if (stopping) return false;
-		work_queue.push_back(std::move(x));
+		try {
+			work_queue.push_back(std::move(x));
+		} catch (...) {
+			return false;
+		}
 	}
 	work_condition.notify_one();
 	return true;
@@ -193,7 +227,12 @@ void Service::ready(libecap::shared_ptr<Xaction> x)
 	if (stopping) return;
 
 	std::lock_guard<std::mutex> ready_lock(ready_mutex);
-	ready_queue.push_back(std::move(x));
+	try {
+		ready_queue.push_back(std::move(x));
+	} catch (...) {
+		Log(libecap::flApplication | libecap::ilNormal)
+			<< "EXIF-eCAP: failed to queue completed transaction";
+	}
 }
 
 void Service::worker()

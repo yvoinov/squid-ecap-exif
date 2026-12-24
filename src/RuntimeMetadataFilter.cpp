@@ -12,7 +12,7 @@ RuntimeMetadataFilter::RuntimeMetadataFilter() {}
 RuntimeMetadataFilter::~RuntimeMetadataFilter() {}
 
 //------------------------------------------------------------------------------
-void RuntimeMetadataFilter::ProcessFile(const std::string& path)
+bool RuntimeMetadataFilter::ProcessFile(const std::string& path, std::string& error)
 {
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
@@ -20,16 +20,16 @@ void RuntimeMetadataFilter::ProcessFile(const std::string& path)
 		if (!filter->CanProcessFileThreadSafe(path))
 			continue;
 
-		filter->ProcessFileThreadSafe(path);
-		return;
+		return filter->ProcessFileThreadSafe(path, error);
 	}
 
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "no filter found";
+	return true;
 }
 
 //------------------------------------------------------------------------------
-void RuntimeMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size)
+bool RuntimeMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_type* size, std::string& error)
 {
 	const auto& filters = MetadataFilterFactory::GetFilters();
 
@@ -37,12 +37,12 @@ void RuntimeMetadataFilter::ProcessMemory(std::uint8_t** buffer, libecap::size_t
 		if (!filter->CanProcessMemoryThreadSafe(*buffer, *size))
 			continue;
 
-		filter->ProcessMemoryThreadSafe(buffer, size);
-		return;
+		return filter->ProcessMemoryThreadSafe(buffer, size, error);
 	}
 
 	Log(libecap::flXaction | libecap::ilDebug)
 		<< "no filter found";
+	return true;
 }
 
 //------------------------------------------------------------------------------

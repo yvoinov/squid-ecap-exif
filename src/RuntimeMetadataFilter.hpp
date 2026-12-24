@@ -14,9 +14,9 @@ public:
 	RuntimeMetadataFilter();
 	~RuntimeMetadataFilter();
 
-	void ProcessFile(const std::string& path);
+	bool ProcessFile(const std::string& path, std::string& error);
 
-	void ProcessMemory(std::uint8_t** buffer, libecap::size_type* size);
+	bool ProcessMemory(std::uint8_t** buffer, libecap::size_type* size, std::string& error);
 
 	bool IsMimeTypeSupported(const std::string& mime_type) const;
 
